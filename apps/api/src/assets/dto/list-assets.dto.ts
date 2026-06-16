@@ -1,0 +1,32 @@
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { AssetType, OwnerType, Sector } from '@prisma/client';
+
+export class ListAssetsDto {
+  @IsOptional() @IsEnum(AssetType)
+  type?: AssetType;
+
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return undefined;
+  })
+  @IsBoolean()
+  active?: boolean;
+
+  @IsOptional() @IsEnum(OwnerType)
+  ownerType?: OwnerType;
+
+  @IsOptional() @IsEnum(Sector)
+  sector?: Sector;
+
+  @IsOptional() @IsString()
+  search?: string;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1)
+  page?: number;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200)
+  pageSize?: number;
+}

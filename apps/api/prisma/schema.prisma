@@ -6,3 +6,83 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+enum AssetType {
+  COMPUTER
+  MONITOR
+  PHONE
+  SWITCH
+  WIFI_TRANSMITTER
+  BATTERY
+  RECORDER
+  CAMERA
+  SECURITY_MODULE
+  FIREWALL
+  ROUTER
+  SERVER
+  TELEVISION
+  TABLET
+  SCANNER
+  PAPER_PRINTER
+  LABEL_PRINTER
+}
+
+enum OwnerType {
+  EMPLOYEE
+  SECTOR
+}
+
+enum Sector {
+  RECEPTION
+  PREPARATION_BAS
+  PREPARATION_HAUT
+  MONTAGE_PORTE
+  MONTAGE_FENETRES
+  MONTAGE_OB_PP
+  PEINTURE
+  SPECIAUX
+  EXPEDITION
+  ENTRETIEN
+  EXTERIEUR_BATIMENT_GARAGE
+  INFORMATIQUE_BUREAU
+  ROTOX
+}
+
+enum CameraUsage {
+  SECURITY
+  OPERATIONS
+}
+
+model PhysicalAsset {
+  id              String       @id @default(uuid())
+  identifier      String       @unique
+  type            AssetType
+  brand           String
+  model           String
+  purchaseDate    DateTime     @db.Date
+  supplier        String
+  priceCents      Int
+  active          Boolean      @default(true)
+
+  ownerType       OwnerType
+  ownerEmployee   String?
+  ownerSector     Sector?
+
+  warrantyEndDate DateTime?    @db.Date
+  prextraInvoice  String?
+  serialNumber    String?
+  label           String?
+
+  monitorTouch    Boolean?
+  phoneFactory    Boolean?
+  cameraUsage     CameraUsage?
+  securityDoor    Int?
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([active])
+  @@index([type])
+  @@index([active, type])
+  @@index([ownerSector])
+}

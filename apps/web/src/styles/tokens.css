@@ -1,0 +1,82 @@
+:root {
+  /* Brand — Abritek-inspired royal purple over near-black eggplant */
+  --color-primary: #6b0f8b;
+  --color-primary-hover: #570977;
+  --color-primary-active: #3f056b;
+  --color-primary-50: #faf2fc;
+  --color-primary-100: #f0dcf6;
+  --color-primary-200: #dab1e8;
+  --color-accent: #8b14a4;
+  --color-header-bg: #1a0824;
+
+  /* Surfaces */
+  --color-bg: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f8fafc;
+  --color-surface-hover: #f0f4f8;
+
+  /* Text */
+  --color-text: #0f1a26;
+  --color-text-secondary: #5a6b7a;
+  --color-text-tertiary: #8b98a6;
+  --color-text-on-primary: #ffffff;
+  --color-text-link: #6b0f8b;
+
+  /* Borders */
+  --color-border: #e1e6ec;
+  --color-border-strong: #c5cfd9;
+  --color-border-focus: #8b14a4;
+
+  /* Status */
+  --color-success: #2d8b5c;
+  --color-success-bg: #e6f4ed;
+  --color-danger: #b53030;
+  --color-danger-bg: #fbe9e9;
+  --color-warning: #b86d1a;
+  --color-warning-bg: #fbeede;
+  --color-muted: #6c7a87;
+  --color-muted-bg: #eef1f4;
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-base: 0.9375rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+  --fs-3xl: 2.25rem;
+  --lh-tight: 1.25;
+  --lh-base: 1.5;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+
+  /* Spacing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-8: 3rem;
+  --space-10: 4rem;
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 999px;
+
+  /* Shadow */
+  --shadow-sm: 0 1px 2px rgba(15, 26, 38, 0.05);
+  --shadow-md: 0 2px 6px rgba(15, 26, 38, 0.08);
+  --shadow-lg: 0 8px 24px rgba(15, 26, 38, 0.12);
+
+  /* Layout */
+  --header-height: 60px;
+  --content-max: 1280px;
+}
