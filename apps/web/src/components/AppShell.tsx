@@ -1,7 +1,10 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import type { ReactNode } from 'react';
+import { useAuth } from '../auth/AuthProvider';
 
 export function AppShell({ children }: { children?: ReactNode }) {
+  const { user, signOut } = useAuth();
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -16,7 +19,30 @@ export function AppShell({ children }: { children?: ReactNode }) {
           >
             Actifs physiques
           </NavLink>
+          {user?.isAdmin && (
+            <NavLink
+              to="/admin/users"
+              className={({ isActive }) => (isActive ? 'active' : '')}
+            >
+              Utilisateurs
+            </NavLink>
+          )}
         </nav>
+        {user && (
+          <div className="app-header__user">
+            <span className="app-header__user-name">
+              {user.displayName ?? user.email}
+              {user.isAdmin && <span className="app-header__badge">Admin</span>}
+            </span>
+            <button
+              type="button"
+              className="app-header__signout"
+              onClick={() => void signOut()}
+            >
+              Déconnexion
+            </button>
+          </div>
+        )}
       </header>
       <main className="app-main">
         <div className="app-container">

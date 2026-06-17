@@ -53,6 +53,25 @@ enum CameraUsage {
   OPERATIONS
 }
 
+enum Permission {
+  PHYSICAL_ASSET_READ
+  PHYSICAL_ASSET_MANAGE
+}
+
+model User {
+  id           String       @id @default(uuid())
+  email        String       @unique
+  azureOid     String?      @unique
+  displayName  String?
+  isAdmin      Boolean      @default(false)
+  permissions  Permission[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  lastLoginAt  DateTime?
+
+  @@index([isAdmin])
+}
+
 model PhysicalAsset {
   id              String       @id @default(uuid())
   identifier      String       @unique

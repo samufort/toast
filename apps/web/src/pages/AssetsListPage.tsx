@@ -23,10 +23,13 @@ import {
 } from '../lib/types';
 import { Badge } from '../components/Badge';
 import { Combobox } from '../components/Combobox';
+import { useAuth } from '../auth/AuthProvider';
 
 const PAGE_SIZE = 25;
 
 export function AssetsListPage() {
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission('PHYSICAL_ASSET_MANAGE');
   const [filters, setFilters] = useState<ListFilters>({
     page: 1,
     pageSize: PAGE_SIZE,
@@ -91,11 +94,13 @@ export function AssetsListPage() {
           <h1>Actifs physiques</h1>
           <p>Inventaire de l’équipement IT — {total} {total === 1 ? 'élément' : 'éléments'}</p>
         </div>
-        <div className="page-header__actions">
-          <Link to="/assets/new" className="btn btn--primary">
-            + Nouvel actif
-          </Link>
-        </div>
+        {canManage && (
+          <div className="page-header__actions">
+            <Link to="/assets/new" className="btn btn--primary">
+              + Nouvel actif
+            </Link>
+          </div>
+        )}
       </div>
 
       {error && <div className="banner banner--error">{error}</div>}
@@ -203,30 +208,32 @@ export function AssetsListPage() {
                       )}
                     </td>
                     <td>
-                      <div className="table__actions">
-                        <Link to={`/assets/${a.id}/edit`} className="btn btn--ghost btn--sm">
-                          Modifier
-                        </Link>
-                        {a.active ? (
-                          <button
-                            type="button"
-                            className="btn btn--danger btn--sm"
-                            disabled={busyId === a.id}
-                            onClick={() => onDeactivate(a.id)}
-                          >
-                            Désactiver
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn--success btn--sm"
-                            disabled={busyId === a.id}
-                            onClick={() => onReactivate(a.id)}
-                          >
-                            Réactiver
-                          </button>
-                        )}
-                      </div>
+                      {canManage && (
+                        <div className="table__actions">
+                          <Link to={`/assets/${a.id}/edit`} className="btn btn--ghost btn--sm">
+                            Modifier
+                          </Link>
+                          {a.active ? (
+                            <button
+                              type="button"
+                              className="btn btn--danger btn--sm"
+                              disabled={busyId === a.id}
+                              onClick={() => onDeactivate(a.id)}
+                            >
+                              Désactiver
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn--success btn--sm"
+                              disabled={busyId === a.id}
+                              onClick={() => onReactivate(a.id)}
+                            >
+                              Réactiver
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

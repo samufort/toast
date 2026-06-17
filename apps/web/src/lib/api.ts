@@ -1,3 +1,4 @@
+import type { AuthUser, Permission } from '../auth/permissions';
 import type {
   AssetPayload,
   ListFilters,
@@ -12,14 +13,55 @@ export type HealthResponse = {
   timestamp: string;
 };
 
-async function request<T>(
-  path: string,
-  init: RequestInit = {},
-): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...init,
-  });
+export type ManagedUser = {
+  id: string;
+  email: string;
+  azureOid: string | null;
+  displayName: string | null;
+  isAdmin: boolean;
+  permissions: Permission[];
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt: string | null;
+};
+
+export type CreateUserPayload = {
+  email: string;
+  displayName?: string;
+  isAdmin?: boolean;
+  permissions?: Permission[];
+};
+
+export type UpdateUserPayload = {
+  displayName?: string;
+  isAdmin?: boolean;
+  permissions?: Permission[];
+};
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+let accessTokenGetter: (() => Promise<string | null>) | null = null;
+export function setAccessTokenGetter(fn: () => Promise<string | null>) {
+  accessTokenGetter = fn;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((init.headers as Record<string, string>) ?? {}),
+  };
+  if (accessTokenGetter) {
+    const token = await accessTokenGetter();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`/api${path}`, { ...init, headers });
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
     try {
@@ -30,7 +72,7 @@ async function request<T>(
     } catch {
       /* body wasn't JSON */
     }
-    throw new Error(message);
+    throw new ApiError(message, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -38,6 +80,10 @@ async function request<T>(
 
 export function getHealth(): Promise<HealthResponse> {
   return request<HealthResponse>('/health');
+}
+
+export function getMe(): Promise<AuthUser> {
+  return request<AuthUser>('/auth/me');
 }
 
 export function listAssets(filters: ListFilters): Promise<ListResult> {
@@ -76,4 +122,29 @@ export function deactivateAsset(id: string): Promise<PhysicalAsset> {
 
 export function reactivateAsset(id: string): Promise<PhysicalAsset> {
   return request<PhysicalAsset>(`/assets/${id}/reactivate`, { method: 'POST' });
+}
+
+export function listUsers(): Promise<ManagedUser[]> {
+  return request<ManagedUser[]>('/users');
+}
+
+export function createUser(payload: CreateUserPayload): Promise<ManagedUser> {
+  return request<ManagedUser>('/users', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateUser(
+  id: string,
+  payload: UpdateUserPayload,
+): Promise<ManagedUser> {
+  return request<ManagedUser>(`/users/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteUser(id: string): Promise<{ id: string }> {
+  return request<{ id: string }>(`/users/${id}`, { method: 'DELETE' });
 }

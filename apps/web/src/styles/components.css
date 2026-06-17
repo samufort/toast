@@ -54,6 +54,47 @@
   text-decoration: none;
 }
 
+.app-header__user {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-sm);
+}
+
+.app-header__user-name {
+  color: var(--color-primary-100);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.app-header__badge {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-on-primary);
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+}
+
+.app-header__signout {
+  background: transparent;
+  color: var(--color-primary-100);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.app-header__signout:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text-on-primary);
+}
+
 .app-main {
   flex: 1;
   padding: var(--space-6);
@@ -554,4 +595,82 @@
   background: var(--color-danger-bg);
   color: var(--color-danger);
   border: 1px solid rgba(181, 48, 48, 0.2);
+}
+
+/* ---------- Auth screens ---------- */
+.auth-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-alt);
+  padding: var(--space-5);
+}
+
+.auth-screen__card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-8) var(--space-6);
+  max-width: 420px;
+  width: 100%;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.auth-screen__brand {
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-bold);
+  color: var(--color-primary);
+  letter-spacing: -0.02em;
+}
+
+.auth-screen__lead {
+  color: var(--color-text-secondary);
+  font-size: var(--fs-sm);
+  margin: 0;
+}
+
+.auth-screen__cta {
+  padding: 12px 20px;
+  font-size: var(--fs-md);
+}
+
+/* ---------- Admin: add user + permission grid ---------- */
+.user-add {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-bottom: var(--space-4);
+}
+
+.user-add .input { max-width: 360px; }
+
+.perm-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.perm-grid__group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.perm-grid__group-title {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-tertiary);
+}
+
+.muted {
+  color: var(--color-text-tertiary);
+  font-size: var(--fs-sm);
 }

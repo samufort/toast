@@ -1,3 +1,4 @@
+import type { Permission } from '../auth/permissions';
 import {
   ASSET_TYPES,
   CAMERA_USAGES,
@@ -93,3 +94,24 @@ export function formatDate(iso: string | null): string {
     day: '2-digit',
   });
 }
+
+export type PermissionGroup = {
+  key: string;
+  label: string;
+  permissions: { value: Permission; label: string }[];
+};
+
+/**
+ * Drives the admin "edit permissions" checkbox grid. Add new groups as new
+ * resource families ship (SoftwareAssets, Dashboards, Tasks, …).
+ */
+export const PERMISSION_CATALOGUE: PermissionGroup[] = [
+  {
+    key: 'physical_assets',
+    label: 'Actifs physiques',
+    permissions: [
+      { value: 'PHYSICAL_ASSET_READ', label: 'Lecture' },
+      { value: 'PHYSICAL_ASSET_MANAGE', label: 'Gestion' },
+    ],
+  },
+];
