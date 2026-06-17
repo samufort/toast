@@ -89,3 +89,29 @@ export type ListFilters = {
   page?: number;
   pageSize?: number;
 };
+
+export const ASSET_HISTORY_ACTIONS = [
+  'CREATED',
+  'UPDATED',
+  'DEACTIVATED',
+  'REACTIVATED',
+] as const;
+export type AssetHistoryAction = (typeof ASSET_HISTORY_ACTIONS)[number];
+
+export type AssetDiffValue = string | number | boolean | null;
+export type AssetDiff = Record<string, { from: AssetDiffValue; to: AssetDiffValue }>;
+
+export type AssetHistoryActor = {
+  id: string;
+  email: string;
+  displayName: string | null;
+} | null;
+
+export type AssetHistoryEvent = {
+  id: string;
+  assetId: string;
+  actor: AssetHistoryActor;
+  action: AssetHistoryAction;
+  changes: AssetDiff;
+  createdAt: string;
+};

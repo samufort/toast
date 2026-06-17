@@ -4,6 +4,8 @@ import {
   CAMERA_USAGES,
   OWNER_TYPES,
   SECTORS,
+  type AssetDiffValue,
+  type AssetHistoryAction,
   type AssetType,
   type CameraUsage,
   type OwnerType,
@@ -92,6 +94,70 @@ export function formatDate(iso: string | null): string {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
+  });
+}
+
+export const ASSET_HISTORY_ACTION_LABEL: Record<AssetHistoryAction, string> = {
+  CREATED: 'Créé',
+  UPDATED: 'Modifié',
+  DEACTIVATED: 'Désactivé',
+  REACTIVATED: 'Réactivé',
+};
+
+/**
+ * French labels for PhysicalAsset fields, used by the history timeline to
+ * render diffs. Keep keys aligned with the DIFF_FIELDS constant on the API.
+ */
+export const ASSET_FIELD_LABEL: Record<string, string> = {
+  identifier: 'Identifiant',
+  type: 'Type',
+  brand: 'Marque',
+  model: 'Modèle',
+  purchaseDate: 'Date d’achat',
+  supplier: 'Fournisseur',
+  priceCents: 'Prix',
+  ownerType: 'Type de propriétaire',
+  ownerEmployee: 'Employé',
+  ownerSector: 'Secteur',
+  warrantyEndDate: 'Date de fin de garantie',
+  prextraInvoice: 'Facture Prextra',
+  serialNumber: 'Numéro de série',
+  label: 'Label',
+  monitorTouch: 'Tactile',
+  phoneFactory: 'Téléphone d’usine',
+  cameraUsage: 'Usage',
+  securityDoor: 'Porte',
+};
+
+export function formatAssetValue(field: string, value: AssetDiffValue): string {
+  if (value === null || value === undefined) return '—';
+  if (field === 'priceCents' && typeof value === 'number') return formatPrice(value);
+  if ((field === 'purchaseDate' || field === 'warrantyEndDate') && typeof value === 'string') {
+    return formatDate(value);
+  }
+  if (field === 'type' && typeof value === 'string' && value in ASSET_TYPE_LABEL) {
+    return ASSET_TYPE_LABEL[value as AssetType];
+  }
+  if (field === 'ownerType' && typeof value === 'string' && value in OWNER_TYPE_LABEL) {
+    return OWNER_TYPE_LABEL[value as OwnerType];
+  }
+  if (field === 'ownerSector' && typeof value === 'string' && value in SECTOR_LABEL) {
+    return SECTOR_LABEL[value as Sector];
+  }
+  if (field === 'cameraUsage' && typeof value === 'string' && value in CAMERA_USAGE_LABEL) {
+    return CAMERA_USAGE_LABEL[value as CameraUsage];
+  }
+  if (typeof value === 'boolean') return value ? 'Oui' : 'Non';
+  return String(value);
+}
+
+export function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString('fr-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 }
 

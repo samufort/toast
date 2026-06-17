@@ -23,6 +23,7 @@ import {
 import { Field } from '../components/Field';
 import { Combobox } from '../components/Combobox';
 import { DateInput } from '../components/DateInput';
+import { AssetHistoryPanel } from '../components/AssetHistoryPanel';
 
 type FormState = {
   identifier: string;
@@ -124,12 +125,16 @@ export function AssetFormPage() {
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [assetCreatedAt, setAssetCreatedAt] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
     setLoading(true);
     getAsset(id)
-      .then((a) => setState(fromAsset(a)))
+      .then((a) => {
+        setState(fromAsset(a));
+        setAssetCreatedAt(a.createdAt);
+      })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
   }, [id]);
@@ -400,6 +405,13 @@ export function AssetFormPage() {
                 </button>
               </div>
             </div>
+
+            {isEdit && id && assetCreatedAt && (
+              <AssetHistoryPanel
+                assetId={id}
+                assetCreatedAt={assetCreatedAt}
+              />
+            )}
           </div>
         </div>
       </form>

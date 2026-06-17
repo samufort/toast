@@ -1,5 +1,6 @@
 import type { AuthUser, Permission } from '../auth/permissions';
 import type {
+  AssetHistoryEvent,
   AssetPayload,
   ListFilters,
   ListResult,
@@ -97,6 +98,10 @@ export function listAssets(filters: ListFilters): Promise<ListResult> {
 
 export function getAsset(id: string): Promise<PhysicalAsset> {
   return request<PhysicalAsset>(`/assets/${id}`);
+}
+
+export function getAssetHistory(id: string): Promise<AssetHistoryEvent[]> {
+  return request<AssetHistoryEvent[]>(`/assets/${id}/history`);
 }
 
 export function createAsset(payload: AssetPayload): Promise<PhysicalAsset> {

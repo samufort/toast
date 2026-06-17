@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  AssetHistoryAction,
   AssetType,
   CameraUsage,
   OwnerType,
@@ -13,6 +14,7 @@ import {
   Sector,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import type { AuthUser } from '../auth/permissions';
 import { CreateAssetDto } from './dto/create-asset.dto';
 import { ListAssetsDto } from './dto/list-assets.dto';
 import { UpdateAssetDto } from './dto/update-asset.dto';
@@ -37,6 +39,32 @@ type AssetWriteSource = {
   cameraUsage?: CameraUsage | null;
   securityDoor?: number | null;
 };
+
+/**
+ * Content fields that participate in the diff. `id`, `createdAt`, `updatedAt`,
+ * `createdById`, and `active` are intentionally excluded — `active` flips have
+ * their own DEACTIVATED/REACTIVATED actions.
+ */
+const DIFF_FIELDS = [
+  'identifier',
+  'type',
+  'brand',
+  'model',
+  'purchaseDate',
+  'supplier',
+  'priceCents',
+  'ownerType',
+  'ownerEmployee',
+  'ownerSector',
+  'warrantyEndDate',
+  'prextraInvoice',
+  'serialNumber',
+  'label',
+  'monitorTouch',
+  'phoneFactory',
+  'cameraUsage',
+  'securityDoor',
+] as const satisfies readonly (keyof PhysicalAsset)[];
 
 @Injectable()
 export class AssetsService {
@@ -83,17 +111,46 @@ export class AssetsService {
     return asset;
   }
 
-  async create(dto: CreateAssetDto): Promise<PhysicalAsset> {
+  async getHistory(id: string) {
+    await this.get(id);
+    return this.prisma.assetHistory.findMany({
+      where: { assetId: id },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        actor: { select: { id: true, email: true, displayName: true } },
+      },
+    });
+  }
+
+  async create(dto: CreateAssetDto, actor: AuthUser): Promise<PhysicalAsset> {
     this.validateOwner(dto.ownerType, dto.ownerEmployee, dto.ownerSector);
     const data = this.buildWriteData(dto);
+
     try {
-      return await this.prisma.physicalAsset.create({ data });
+      return await this.prisma.$transaction(async (tx) => {
+        const asset = await tx.physicalAsset.create({
+          data: { ...data, createdById: actor.id },
+        });
+        await tx.assetHistory.create({
+          data: {
+            assetId: asset.id,
+            actorId: actor.id,
+            action: AssetHistoryAction.CREATED,
+            changes: {},
+          },
+        });
+        return asset;
+      });
     } catch (e) {
       this.translateError(e, dto.identifier);
     }
   }
 
-  async update(id: string, dto: UpdateAssetDto): Promise<PhysicalAsset> {
+  async update(
+    id: string,
+    dto: UpdateAssetDto,
+    actor: AuthUser,
+  ): Promise<PhysicalAsset> {
     const existing = await this.get(id);
     const merged: AssetWriteSource = {
       ...existing,
@@ -106,27 +163,67 @@ export class AssetsService {
       merged.ownerSector,
     );
     const data = this.buildWriteData(merged);
+    const diff = computeDiff(existing, data);
 
     try {
-      return await this.prisma.physicalAsset.update({ where: { id }, data });
+      return await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.physicalAsset.update({ where: { id }, data });
+        if (Object.keys(diff).length > 0) {
+          await tx.assetHistory.create({
+            data: {
+              assetId: id,
+              actorId: actor.id,
+              action: AssetHistoryAction.UPDATED,
+              changes: diff,
+            },
+          });
+        }
+        return updated;
+      });
     } catch (e) {
       this.translateError(e, merged.identifier);
     }
   }
 
-  async deactivate(id: string): Promise<PhysicalAsset> {
-    await this.get(id);
-    return this.prisma.physicalAsset.update({
-      where: { id },
-      data: { active: false },
+  async deactivate(id: string, actor: AuthUser): Promise<PhysicalAsset> {
+    const existing = await this.get(id);
+    if (!existing.active) return existing;
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.physicalAsset.update({
+        where: { id },
+        data: { active: false },
+      });
+      await tx.assetHistory.create({
+        data: {
+          assetId: id,
+          actorId: actor.id,
+          action: AssetHistoryAction.DEACTIVATED,
+          changes: {},
+        },
+      });
+      return updated;
     });
   }
 
-  async reactivate(id: string): Promise<PhysicalAsset> {
-    await this.get(id);
-    return this.prisma.physicalAsset.update({
-      where: { id },
-      data: { active: true },
+  async reactivate(id: string, actor: AuthUser): Promise<PhysicalAsset> {
+    const existing = await this.get(id);
+    if (existing.active) return existing;
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.physicalAsset.update({
+        where: { id },
+        data: { active: true },
+      });
+      await tx.assetHistory.create({
+        data: {
+          assetId: id,
+          actorId: actor.id,
+          action: AssetHistoryAction.REACTIVATED,
+          changes: {},
+        },
+      });
+      return updated;
     });
   }
 
@@ -195,6 +292,30 @@ function stripUndefined<T extends object>(obj: T): Partial<T> {
   const out: Partial<T> = {};
   for (const k of Object.keys(obj) as Array<keyof T>) {
     if (obj[k] !== undefined) out[k] = obj[k];
+  }
+  return out;
+}
+
+type DiffValue = string | number | boolean | null;
+
+function normalize(v: unknown): DiffValue {
+  if (v === null || v === undefined) return null;
+  if (v instanceof Date) return v.toISOString();
+  if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return v;
+  return null;
+}
+
+function computeDiff(
+  before: PhysicalAsset,
+  after: Prisma.PhysicalAssetUncheckedCreateInput,
+): Prisma.JsonObject {
+  const out: Record<string, { from: DiffValue; to: DiffValue }> = {};
+  for (const f of DIFF_FIELDS) {
+    const a = normalize(before[f]);
+    const b = normalize(after[f]);
+    if (a !== b) {
+      out[f] = { from: a, to: b };
+    }
   }
   return out;
 }

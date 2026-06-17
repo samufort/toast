@@ -54,6 +54,9 @@ Picked for end-to-end type safety on filterable queries (the bulk of dashboards 
 ### Owner is discriminated, not free-form
 `ownerType` enum + `ownerEmployee` (text) **xor** `ownerSector` (enum). Service validates the pairing. **Employee is intentionally still free text** — the original spec says it'll be sourced from an employee list later; that's a planned migration to a FK.
 
+### Asset history: per-event diff, transactional, actor-attributed
+`PhysicalAsset.createdById` is a nullable FK to `User` (`onDelete: SetNull` — deleting a user nulls the link but keeps the asset). Every change writes a row to `AssetHistory` `{ assetId, actorId (nullable, SetNull), action, changes Json, createdAt }` in the **same `prisma.$transaction`** as the asset mutation — we never want a write that drifts from its audit row. `action` is `CREATED | UPDATED | DEACTIVATED | REACTIVATED`; `changes` is empty `{}` for everything except `UPDATED`, where it stores a **diff** (`{ fieldName: { from, to } }`) computed against the existing row over the `DIFF_FIELDS` whitelist in `assets.service.ts`. Diff > snapshot: smaller, makes the UI trivial ("Prix : 100,00 $ → 120,00 $"), and the `UPDATED` row is skipped entirely when nothing changed. The active flag is not in the diff — flips have their own dedicated actions. Legacy assets created before this feature have no `CREATED` row; the history panel falls back to a synthetic entry derived from `PhysicalAsset.createdAt`. **When adding a PhysicalAsset column, update both `DIFF_FIELDS` (backend) and `ASSET_FIELD_LABEL` (frontend `labels.ts`) so diffs are recorded and rendered in French.**
+
 ### Auth: Microsoft SSO, single tenant, SPA + access token to our API
 The SPA acquires an access token for our custom API scope (`api://<client-id>/access_as_user`) via `@azure/msal-browser`, then calls `/api/auth/me`. The backend validates the JWT against Azure's JWKS (issuer + audience + signature), extracts `oid`/`email`/`name`, and runs `UsersService.findOrAdmit()`. **Unknown emails are blocked** at login with a 403 "Accès non autorisé" page — admins must add a User row by email first. **First admin** is bootstrapped from `BOOTSTRAP_ADMIN_EMAILS` (comma-separated env allowlist); the first matching login becomes admin even if no row exists. After that, admins promote each other from `/admin/users`.
 
@@ -173,6 +176,7 @@ PATCH  /api/users/:id               → admin only (isAdmin, displayName, permis
 DELETE /api/users/:id               → admin only
 GET    /api/assets?type=&active=&ownerType=&sector=&search=&page=&pageSize=  → PHYSICAL_ASSET_READ
 GET    /api/assets/:id              → PHYSICAL_ASSET_READ
+GET    /api/assets/:id/history      → PHYSICAL_ASSET_READ (newest-first, actor joined in)
 POST   /api/assets                  → PHYSICAL_ASSET_MANAGE
 PATCH  /api/assets/:id              → PHYSICAL_ASSET_MANAGE
 DELETE /api/assets/:id              → PHYSICAL_ASSET_MANAGE (soft delete; sets active=false)
@@ -184,7 +188,6 @@ POST   /api/assets/:id/reactivate   → PHYSICAL_ASSET_MANAGE (sets active=true)
 ## Known TODO / roadmap
 
 - **Employee model + FK** from `PhysicalAsset.ownerEmployee` (currently a free-text string)
-- Additional entity types beyond `PhysicalAsset` (the original PDF spec called this "the first bite") — `SOFTWARE_ASSET_READ`/`_MANAGE` will land in the `Permission` enum
+- Additional entity types beyond `PhysicalAsset` (the original PDF spec called this "the first bite") — `SOFTWARE_ASSET_READ`/`_MANAGE` will land in the `Permission` enum, and each new resource will follow the `AssetHistory` pattern for its own audit trail
 - Task assignment module (`TASK_READ_OWN`, `TASK_READ_ALL`, `TASK_ASSIGN`, `TASK_MANAGE`) — the implication helper is already shaped for this
-- Audit log / change history (capturing `requester.id` from the JWT is now trivial)
 - Dashboards & graphs (the reason Prisma was chosen over TypeORM — `$queryRaw` boundary for window functions); future `DASHBOARD_*_VIEW` perms

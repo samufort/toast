@@ -69,6 +69,9 @@ model User {
   updatedAt    DateTime     @updatedAt
   lastLoginAt  DateTime?
 
+  createdAssets  PhysicalAsset[] @relation("PhysicalAssetCreator")
+  assetHistory   AssetHistory[]  @relation("AssetHistoryActor")
+
   @@index([isAdmin])
 }
 
@@ -97,6 +100,11 @@ model PhysicalAsset {
   cameraUsage     CameraUsage?
   securityDoor    Int?
 
+  createdById     String?
+  createdBy       User?        @relation("PhysicalAssetCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  history         AssetHistory[]
+
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
@@ -104,4 +112,26 @@ model PhysicalAsset {
   @@index([type])
   @@index([active, type])
   @@index([ownerSector])
+  @@index([createdById])
+}
+
+enum AssetHistoryAction {
+  CREATED
+  UPDATED
+  DEACTIVATED
+  REACTIVATED
+}
+
+model AssetHistory {
+  id        String             @id @default(uuid())
+  assetId   String
+  asset     PhysicalAsset      @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actor     User?              @relation("AssetHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action    AssetHistoryAction
+  changes   Json
+  createdAt DateTime           @default(now())
+
+  @@index([assetId, createdAt(sort: Desc)])
+  @@index([actorId])
 }
