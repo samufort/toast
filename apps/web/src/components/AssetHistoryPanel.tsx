@@ -1,12 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getAssetHistory } from '../lib/api';
 import {
-  ASSET_FIELD_LABEL,
   ASSET_HISTORY_ACTION_LABEL,
+  fieldLabel,
   formatAssetValue,
   formatDateTime,
 } from '../lib/labels';
-import type { AssetHistoryActor, AssetHistoryEvent } from '../lib/types';
+import { useAssetTypes } from '../lib/asset-types-context';
+import type {
+  AssetHistoryActor,
+  AssetHistoryEvent,
+  AssetTypeFieldDef,
+} from '../lib/types';
 
 function actorName(actor: AssetHistoryActor): string {
   if (!actor) return 'Système';
@@ -17,11 +22,19 @@ type Props = {
   assetId: string;
   /** Used as fallback for the creation entry on legacy assets without history rows. */
   assetCreatedAt: string;
+  /** Field defs for the asset's current type — drives custom-field labels and value formatting. */
+  customDefs: AssetTypeFieldDef[];
 };
 
-export function AssetHistoryPanel({ assetId, assetCreatedAt }: Props) {
+export function AssetHistoryPanel({ assetId, assetCreatedAt, customDefs }: Props) {
   const [events, setEvents] = useState<AssetHistoryEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { byId: typeById, byKey: typeByKey } = useAssetTypes();
+
+  const defByKey = useMemo(
+    () => new Map(customDefs.map((d) => [d.key, d])),
+    [customDefs],
+  );
 
   useEffect(() => {
     setEvents(null);
@@ -63,15 +76,15 @@ export function AssetHistoryPanel({ assetId, assetCreatedAt }: Props) {
                     {Object.entries(event.changes).map(([field, { from, to }]) => (
                       <li key={field}>
                         <span className="timeline__field">
-                          {ASSET_FIELD_LABEL[field] ?? field}
+                          {fieldLabel(field, defByKey)}
                         </span>
                         {' : '}
                         <span className="timeline__from">
-                          {formatAssetValue(field, from)}
+                          {formatAssetValue(field, from, defByKey, typeById, typeByKey)}
                         </span>
                         {' → '}
                         <span className="timeline__to">
-                          {formatAssetValue(field, to)}
+                          {formatAssetValue(field, to, defByKey, typeById, typeByKey)}
                         </span>
                       </li>
                     ))}

@@ -1,10 +1,19 @@
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
-import { AssetType, OwnerType, Sector } from '@prisma/client';
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  Min,
+} from 'class-validator';
+import { OwnerType, Sector } from '@prisma/client';
 
 export class ListAssetsDto {
-  @IsOptional() @IsEnum(AssetType)
-  type?: AssetType;
+  @IsOptional() @IsUUID()
+  typeId?: string;
 
   @IsOptional()
   @Transform(({ value }) => {

@@ -1,6 +1,7 @@
 export const PERMISSIONS = [
   'PHYSICAL_ASSET_READ',
   'PHYSICAL_ASSET_MANAGE',
+  'ASSET_TYPE_MANAGE',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

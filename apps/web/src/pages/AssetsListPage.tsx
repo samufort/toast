@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   deactivateAsset,
@@ -6,16 +6,14 @@ import {
   reactivateAsset,
 } from '../lib/api';
 import {
-  ASSET_TYPE_LABEL,
   OWNER_TYPE_OPTIONS,
   SECTOR_LABEL,
   SECTOR_OPTIONS,
-  TYPE_OPTIONS,
   formatDate,
   formatPrice,
+  typeOptions,
 } from '../lib/labels';
 import {
-  type AssetType,
   type ListFilters,
   type ListResult,
   type OwnerType,
@@ -24,11 +22,13 @@ import {
 import { Badge } from '../components/Badge';
 import { Combobox } from '../components/Combobox';
 import { useAuth } from '../auth/AuthProvider';
+import { useAssetTypes } from '../lib/asset-types-context';
 
 const PAGE_SIZE = 25;
 
 export function AssetsListPage() {
   const { hasPermission } = useAuth();
+  const { types, byId: typeById } = useAssetTypes();
   const canManage = hasPermission('PHYSICAL_ASSET_MANAGE');
   const [filters, setFilters] = useState<ListFilters>({
     page: 1,
@@ -39,6 +39,8 @@ export function AssetsListPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  const typeOpts = useMemo(() => typeOptions(types), [types]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -113,10 +115,10 @@ export function AssetsListPage() {
             value={filters.search ?? ''}
             onChange={(e) => update({ search: e.target.value || undefined })}
           />
-          <Combobox<AssetType>
-            value={filters.type ?? ''}
-            onChange={(v) => update({ type: (v || undefined) as AssetType | undefined })}
-            options={TYPE_OPTIONS}
+          <Combobox<string>
+            value={filters.typeId ?? ''}
+            onChange={(v) => update({ typeId: v || undefined })}
+            options={typeOpts}
             placeholder="Tous les types"
           />
           <Combobox<OwnerType>
@@ -188,7 +190,9 @@ export function AssetsListPage() {
                   <tr key={a.id} className={a.active ? '' : 'is-inactive'}>
                     <td className="table__id">{a.identifier}</td>
                     <td>
-                      <Badge tone="type">{ASSET_TYPE_LABEL[a.type]}</Badge>
+                      <Badge tone="type">
+                        {typeById.get(a.typeId)?.label ?? '—'}
+                      </Badge>
                     </td>
                     <td>
                       {a.brand} <span style={{ color: 'var(--color-text-secondary)' }}>/ {a.model}</span>

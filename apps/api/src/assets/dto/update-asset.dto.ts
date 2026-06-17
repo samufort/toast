@@ -1,23 +1,24 @@
 import { Type } from 'class-transformer';
 import {
-  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
+  IsObject,
   IsOptional,
   IsPositive,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { AssetType, CameraUsage, OwnerType, Sector } from '@prisma/client';
+import { OwnerType, Sector } from '@prisma/client';
 
 export class UpdateAssetDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(64)
   identifier?: string;
 
-  @IsOptional() @IsEnum(AssetType)
-  type?: AssetType;
+  @IsOptional() @IsUUID()
+  typeId?: string;
 
   @IsOptional() @IsString() @MinLength(1) @MaxLength(128)
   brand?: string;
@@ -55,15 +56,6 @@ export class UpdateAssetDto {
   @IsOptional() @IsString() @MaxLength(128)
   label?: string | null;
 
-  @IsOptional() @IsBoolean()
-  monitorTouch?: boolean | null;
-
-  @IsOptional() @IsBoolean()
-  phoneFactory?: boolean | null;
-
-  @IsOptional() @IsEnum(CameraUsage)
-  cameraUsage?: CameraUsage | null;
-
-  @IsOptional() @IsInt() @IsPositive() @Type(() => Number)
-  securityDoor?: number | null;
+  @IsOptional() @IsObject()
+  customFields?: Record<string, string | number | boolean | null>;
 }

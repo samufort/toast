@@ -1,24 +1,3 @@
-export const ASSET_TYPES = [
-  'COMPUTER',
-  'MONITOR',
-  'PHONE',
-  'SWITCH',
-  'WIFI_TRANSMITTER',
-  'BATTERY',
-  'RECORDER',
-  'CAMERA',
-  'SECURITY_MODULE',
-  'FIREWALL',
-  'ROUTER',
-  'SERVER',
-  'TELEVISION',
-  'TABLET',
-  'SCANNER',
-  'PAPER_PRINTER',
-  'LABEL_PRINTER',
-] as const;
-export type AssetType = (typeof ASSET_TYPES)[number];
-
 export const OWNER_TYPES = ['EMPLOYEE', 'SECTOR'] as const;
 export type OwnerType = (typeof OWNER_TYPES)[number];
 
@@ -39,13 +18,40 @@ export const SECTORS = [
 ] as const;
 export type Sector = (typeof SECTORS)[number];
 
-export const CAMERA_USAGES = ['SECURITY', 'OPERATIONS'] as const;
-export type CameraUsage = (typeof CAMERA_USAGES)[number];
+export const ASSET_FIELD_KINDS = ['TEXT', 'NUMBER', 'BOOLEAN', 'SELECT'] as const;
+export type AssetFieldKind = (typeof ASSET_FIELD_KINDS)[number];
+
+export type AssetType = {
+  id: string;
+  key: string;
+  label: string;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type FieldDefOption = { value: string; label: string };
+
+export type AssetTypeFieldDef = {
+  id: string;
+  assetTypeId: string;
+  key: string;
+  label: string;
+  kind: AssetFieldKind;
+  required: boolean;
+  options: FieldDefOption[];
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CustomFieldValue = string | number | boolean | null;
+export type CustomFields = Record<string, CustomFieldValue>;
 
 export type PhysicalAsset = {
   id: string;
   identifier: string;
-  type: AssetType;
+  typeId: string;
   brand: string;
   model: string;
   purchaseDate: string;
@@ -62,10 +68,7 @@ export type PhysicalAsset = {
   serialNumber: string | null;
   label: string | null;
 
-  monitorTouch: boolean | null;
-  phoneFactory: boolean | null;
-  cameraUsage: CameraUsage | null;
-  securityDoor: number | null;
+  customFields: CustomFields;
 
   createdAt: string;
   updatedAt: string;
@@ -81,7 +84,7 @@ export type ListResult = {
 };
 
 export type ListFilters = {
-  type?: AssetType;
+  typeId?: string;
   active?: boolean;
   ownerType?: OwnerType;
   sector?: Sector;
@@ -115,3 +118,22 @@ export type AssetHistoryEvent = {
   changes: AssetDiff;
   createdAt: string;
 };
+
+export type AssetTypePayload = {
+  label: string;
+  order?: number;
+};
+
+export type AssetTypeUpdatePayload = Partial<AssetTypePayload>;
+
+export type FieldDefPayload = {
+  assetTypeId: string;
+  key: string;
+  label: string;
+  kind: AssetFieldKind;
+  required?: boolean;
+  options?: FieldDefOption[];
+  order?: number;
+};
+
+export type FieldDefUpdatePayload = Partial<Omit<FieldDefPayload, 'assetTypeId' | 'key'>>;

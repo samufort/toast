@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 
 export function AppShell({ children }: { children?: ReactNode }) {
-  const { user, signOut } = useAuth();
+  const { user, hasPermission, signOut } = useAuth();
+  const canManageAssetTypes = hasPermission('ASSET_TYPE_MANAGE');
 
   return (
     <div className="app-shell">
@@ -19,6 +20,14 @@ export function AppShell({ children }: { children?: ReactNode }) {
           >
             Actifs physiques
           </NavLink>
+          {canManageAssetTypes && (
+            <NavLink
+              to="/admin/asset-types"
+              className={({ isActive }) => (isActive ? 'active' : '')}
+            >
+              Types d’actifs
+            </NavLink>
+          )}
           {user?.isAdmin && (
             <NavLink
               to="/admin/users"

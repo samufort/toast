@@ -7,26 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum AssetType {
-  COMPUTER
-  MONITOR
-  PHONE
-  SWITCH
-  WIFI_TRANSMITTER
-  BATTERY
-  RECORDER
-  CAMERA
-  SECURITY_MODULE
-  FIREWALL
-  ROUTER
-  SERVER
-  TELEVISION
-  TABLET
-  SCANNER
-  PAPER_PRINTER
-  LABEL_PRINTER
-}
-
 enum OwnerType {
   EMPLOYEE
   SECTOR
@@ -48,14 +28,17 @@ enum Sector {
   ROTOX
 }
 
-enum CameraUsage {
-  SECURITY
-  OPERATIONS
+enum AssetFieldKind {
+  TEXT
+  NUMBER
+  BOOLEAN
+  SELECT
 }
 
 enum Permission {
   PHYSICAL_ASSET_READ
   PHYSICAL_ASSET_MANAGE
+  ASSET_TYPE_MANAGE
 }
 
 model User {
@@ -78,7 +61,8 @@ model User {
 model PhysicalAsset {
   id              String       @id @default(uuid())
   identifier      String       @unique
-  type            AssetType
+  typeId          String
+  type            AssetType    @relation(fields: [typeId], references: [id], onDelete: Restrict)
   brand           String
   model           String
   purchaseDate    DateTime     @db.Date
@@ -95,10 +79,7 @@ model PhysicalAsset {
   serialNumber    String?
   label           String?
 
-  monitorTouch    Boolean?
-  phoneFactory    Boolean?
-  cameraUsage     CameraUsage?
-  securityDoor    Int?
+  customFields    Json         @default("{}")
 
   createdById     String?
   createdBy       User?        @relation("PhysicalAssetCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -109,8 +90,8 @@ model PhysicalAsset {
   updatedAt       DateTime     @updatedAt
 
   @@index([active])
-  @@index([type])
-  @@index([active, type])
+  @@index([typeId])
+  @@index([active, typeId])
   @@index([ownerSector])
   @@index([createdById])
 }
@@ -134,4 +115,41 @@ model AssetHistory {
 
   @@index([assetId, createdAt(sort: Desc)])
   @@index([actorId])
+}
+
+/// Admin-managed asset type. Replaces the former AssetType enum.
+/// `key` is the stable internal identifier (e.g. "MONITOR") preserved across
+/// label edits; it's also what legacy AssetHistory rows reference for the
+/// `type` field. New types get an auto-generated key from the label.
+model AssetType {
+  id        String              @id @default(uuid())
+  key       String              @unique
+  label     String
+  order     Int                 @default(0)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  assets    PhysicalAsset[]
+  fieldDefs AssetTypeFieldDef[]
+
+  @@index([order])
+}
+
+/// Admin-defined custom field on a PhysicalAsset for a given AssetType.
+/// `options` is meaningful only for kind=SELECT: an array of `{value, label}`.
+model AssetTypeFieldDef {
+  id          String         @id @default(uuid())
+  assetTypeId String
+  assetType   AssetType      @relation(fields: [assetTypeId], references: [id], onDelete: Cascade)
+  key         String
+  label       String
+  kind        AssetFieldKind
+  required    Boolean        @default(false)
+  options     Json           @default("[]")
+  order       Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([assetTypeId, key])
+  @@index([assetTypeId, order])
 }

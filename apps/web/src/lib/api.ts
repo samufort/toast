@@ -2,6 +2,12 @@ import type { AuthUser, Permission } from '../auth/permissions';
 import type {
   AssetHistoryEvent,
   AssetPayload,
+  AssetType,
+  AssetTypeFieldDef,
+  AssetTypePayload,
+  AssetTypeUpdatePayload,
+  FieldDefPayload,
+  FieldDefUpdatePayload,
   ListFilters,
   ListResult,
   PhysicalAsset,
@@ -152,4 +158,58 @@ export function updateUser(
 
 export function deleteUser(id: string): Promise<{ id: string }> {
   return request<{ id: string }>(`/users/${id}`, { method: 'DELETE' });
+}
+
+// Asset types
+
+export function listAssetTypes(): Promise<AssetType[]> {
+  return request<AssetType[]>('/asset-types');
+}
+
+export function createAssetType(payload: AssetTypePayload): Promise<AssetType> {
+  return request<AssetType>('/asset-types', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAssetType(
+  id: string,
+  payload: AssetTypeUpdatePayload,
+): Promise<AssetType> {
+  return request<AssetType>(`/asset-types/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAssetType(id: string): Promise<{ id: string }> {
+  return request<{ id: string }>(`/asset-types/${id}`, { method: 'DELETE' });
+}
+
+// Asset-type field defs
+
+export function listFieldDefs(assetTypeId: string): Promise<AssetTypeFieldDef[]> {
+  return request<AssetTypeFieldDef[]>(`/asset-types/${assetTypeId}/fields`);
+}
+
+export function createFieldDef(payload: FieldDefPayload): Promise<AssetTypeFieldDef> {
+  return request<AssetTypeFieldDef>('/asset-types/fields', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateFieldDef(
+  id: string,
+  payload: FieldDefUpdatePayload,
+): Promise<AssetTypeFieldDef> {
+  return request<AssetTypeFieldDef>(`/asset-types/fields/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteFieldDef(id: string): Promise<{ id: string }> {
+  return request<{ id: string }>(`/asset-types/fields/${id}`, { method: 'DELETE' });
 }

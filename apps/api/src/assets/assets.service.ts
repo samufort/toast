@@ -5,9 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  AssetFieldKind,
   AssetHistoryAction,
-  AssetType,
-  CameraUsage,
+  AssetTypeFieldDef,
   OwnerType,
   PhysicalAsset,
   Prisma,
@@ -19,9 +19,12 @@ import { CreateAssetDto } from './dto/create-asset.dto';
 import { ListAssetsDto } from './dto/list-assets.dto';
 import { UpdateAssetDto } from './dto/update-asset.dto';
 
+type CustomFieldValue = string | number | boolean | null;
+type CustomFields = Record<string, CustomFieldValue>;
+
 type AssetWriteSource = {
   identifier: string;
-  type: AssetType;
+  typeId: string;
   brand: string;
   model: string;
   purchaseDate: Date | string;
@@ -34,20 +37,16 @@ type AssetWriteSource = {
   prextraInvoice?: string | null;
   serialNumber?: string | null;
   label?: string | null;
-  monitorTouch?: boolean | null;
-  phoneFactory?: boolean | null;
-  cameraUsage?: CameraUsage | null;
-  securityDoor?: number | null;
+  customFields?: CustomFields | null;
 };
 
 /**
- * Content fields that participate in the diff. `id`, `createdAt`, `updatedAt`,
- * `createdById`, and `active` are intentionally excluded — `active` flips have
- * their own DEACTIVATED/REACTIVATED actions.
+ * Built-in content fields that participate in the diff. Custom fields are
+ * diffed separately by iterating PhysicalAsset.customFields key by key.
  */
 const DIFF_FIELDS = [
   'identifier',
-  'type',
+  'typeId',
   'brand',
   'model',
   'purchaseDate',
@@ -60,10 +59,6 @@ const DIFF_FIELDS = [
   'prextraInvoice',
   'serialNumber',
   'label',
-  'monitorTouch',
-  'phoneFactory',
-  'cameraUsage',
-  'securityDoor',
 ] as const satisfies readonly (keyof PhysicalAsset)[];
 
 @Injectable()
@@ -72,7 +67,7 @@ export class AssetsService {
 
   async list(filters: ListAssetsDto) {
     const where: Prisma.PhysicalAssetWhereInput = {};
-    if (filters.type) where.type = filters.type;
+    if (filters.typeId) where.typeId = filters.typeId;
     if (filters.active !== undefined) where.active = filters.active;
     if (filters.ownerType) where.ownerType = filters.ownerType;
     if (filters.sector) where.ownerSector = filters.sector;
@@ -124,7 +119,10 @@ export class AssetsService {
 
   async create(dto: CreateAssetDto, actor: AuthUser): Promise<PhysicalAsset> {
     this.validateOwner(dto.ownerType, dto.ownerEmployee, dto.ownerSector);
-    const data = this.buildWriteData(dto);
+    await this.assertTypeExists(dto.typeId);
+    const defs = await this.loadFieldDefs(dto.typeId);
+    const customFields = this.validateCustomFields(defs, dto.customFields ?? {});
+    const data = this.buildWriteData({ ...dto, customFields });
 
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -155,6 +153,10 @@ export class AssetsService {
     const merged: AssetWriteSource = {
       ...existing,
       ...stripUndefined(dto),
+      customFields:
+        dto.customFields !== undefined
+          ? dto.customFields
+          : (existing.customFields as CustomFields),
     };
 
     this.validateOwner(
@@ -162,7 +164,12 @@ export class AssetsService {
       merged.ownerEmployee,
       merged.ownerSector,
     );
-    const data = this.buildWriteData(merged);
+    if (merged.typeId !== existing.typeId) {
+      await this.assertTypeExists(merged.typeId);
+    }
+    const defs = await this.loadFieldDefs(merged.typeId);
+    const customFields = this.validateCustomFields(defs, merged.customFields ?? {});
+    const data = this.buildWriteData({ ...merged, customFields });
     const diff = computeDiff(existing, data);
 
     try {
@@ -227,12 +234,47 @@ export class AssetsService {
     });
   }
 
+  private async assertTypeExists(typeId: string): Promise<void> {
+    const found = await this.prisma.assetType.findUnique({ where: { id: typeId } });
+    if (!found) {
+      throw new BadRequestException(`Type d’actif ${typeId} introuvable.`);
+    }
+  }
+
+  private loadFieldDefs(typeId: string): Promise<AssetTypeFieldDef[]> {
+    return this.prisma.assetTypeFieldDef.findMany({
+      where: { assetTypeId: typeId },
+      orderBy: [{ order: 'asc' }, { key: 'asc' }],
+    });
+  }
+
+  private validateCustomFields(
+    defs: AssetTypeFieldDef[],
+    raw: CustomFields,
+  ): CustomFields {
+    // Keys not in `defs` (e.g. left over from a prior type) are dropped —
+    // matches the old "auto-null when type doesn't match" behavior.
+    const out: CustomFields = {};
+    for (const def of defs) {
+      const value = raw[def.key];
+      if (value === undefined || value === null || value === '') {
+        if (def.required) {
+          throw new BadRequestException(`Le champ « ${def.label} » est requis.`);
+        }
+        out[def.key] = null;
+        continue;
+      }
+      out[def.key] = coerceValue(def, value);
+    }
+    return out;
+  }
+
   private buildWriteData(
-    src: AssetWriteSource,
+    src: AssetWriteSource & { customFields: CustomFields },
   ): Prisma.PhysicalAssetUncheckedCreateInput {
     return {
       identifier: src.identifier,
-      type: src.type,
+      typeId: src.typeId,
       brand: src.brand,
       model: src.model,
       purchaseDate: new Date(src.purchaseDate),
@@ -247,14 +289,7 @@ export class AssetsService {
       prextraInvoice: src.prextraInvoice ?? null,
       serialNumber: src.serialNumber ?? null,
       label: src.label ?? null,
-      monitorTouch:
-        src.type === AssetType.MONITOR ? (src.monitorTouch ?? null) : null,
-      phoneFactory:
-        src.type === AssetType.PHONE ? (src.phoneFactory ?? null) : null,
-      cameraUsage:
-        src.type === AssetType.CAMERA ? (src.cameraUsage ?? null) : null,
-      securityDoor:
-        src.type === AssetType.SECURITY_MODULE ? (src.securityDoor ?? null) : null,
+      customFields: src.customFields as Prisma.InputJsonValue,
     };
   }
 
@@ -296,6 +331,45 @@ function stripUndefined<T extends object>(obj: T): Partial<T> {
   return out;
 }
 
+function coerceValue(def: AssetTypeFieldDef, value: unknown): CustomFieldValue {
+  switch (def.kind) {
+    case AssetFieldKind.TEXT: {
+      if (typeof value !== 'string') {
+        throw new BadRequestException(`« ${def.label} » doit être une chaîne.`);
+      }
+      const trimmed = value.trim();
+      return trimmed.length === 0 ? null : trimmed;
+    }
+    case AssetFieldKind.NUMBER: {
+      const num = typeof value === 'number' ? value : Number(value);
+      if (!Number.isFinite(num)) {
+        throw new BadRequestException(`« ${def.label} » doit être un nombre.`);
+      }
+      return num;
+    }
+    case AssetFieldKind.BOOLEAN: {
+      if (typeof value !== 'boolean') {
+        throw new BadRequestException(`« ${def.label} » doit être un booléen.`);
+      }
+      return value;
+    }
+    case AssetFieldKind.SELECT: {
+      if (typeof value !== 'string') {
+        throw new BadRequestException(`« ${def.label} » doit être une chaîne.`);
+      }
+      const opts = (def.options as { value: string }[] | null) ?? [];
+      if (!opts.some((o) => o.value === value)) {
+        throw new BadRequestException(
+          `« ${value} » n’est pas une valeur valide pour « ${def.label} ».`,
+        );
+      }
+      return value;
+    }
+    default:
+      throw new BadRequestException(`Type de champ inconnu pour « ${def.label} ».`);
+  }
+}
+
 type DiffValue = string | number | boolean | null;
 
 function normalize(v: unknown): DiffValue {
@@ -317,5 +391,15 @@ function computeDiff(
       out[f] = { from: a, to: b };
     }
   }
+
+  const beforeCF = (before.customFields as CustomFields | null) ?? {};
+  const afterCF = (after.customFields as CustomFields | null) ?? {};
+  const keys = new Set([...Object.keys(beforeCF), ...Object.keys(afterCF)]);
+  for (const key of keys) {
+    const a = normalize(beforeCF[key] ?? null);
+    const b = normalize(afterCF[key] ?? null);
+    if (a !== b) out[key] = { from: a, to: b };
+  }
+
   return out;
 }

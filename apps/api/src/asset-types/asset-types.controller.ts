@@ -1,0 +1,84 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
+import { Permission } from '@prisma/client';
+import { RequirePermission } from '../auth/permissions.decorator';
+import { AssetTypesService } from './asset-types.service';
+import { CreateAssetTypeDto } from './dto/create-asset-type.dto';
+import { CreateFieldDefDto } from './dto/create-field-def.dto';
+import { UpdateAssetTypeDto } from './dto/update-asset-type.dto';
+import { UpdateFieldDefDto } from './dto/update-field-def.dto';
+
+@Controller('asset-types')
+export class AssetTypesController {
+  constructor(private readonly svc: AssetTypesService) {}
+
+  // ---- Types ----
+
+  /** Anyone who can read assets needs the types to render forms / filters / history. */
+  @Get()
+  @RequirePermission(Permission.PHYSICAL_ASSET_READ)
+  listTypes() {
+    return this.svc.listTypes();
+  }
+
+  @Post()
+  @RequirePermission(Permission.ASSET_TYPE_MANAGE)
+  createType(@Body() dto: CreateAssetTypeDto) {
+    return this.svc.createType(dto);
+  }
+
+  @Patch(':id')
+  @RequirePermission(Permission.ASSET_TYPE_MANAGE)
+  updateType(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateAssetTypeDto,
+  ) {
+    return this.svc.updateType(id, dto);
+  }
+
+  @Delete(':id')
+  @HttpCode(200)
+  @RequirePermission(Permission.ASSET_TYPE_MANAGE)
+  deleteType(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.svc.deleteType(id);
+  }
+
+  // ---- Field defs ----
+
+  @Get(':id/fields')
+  @RequirePermission(Permission.PHYSICAL_ASSET_READ)
+  listFields(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.svc.listFields(id);
+  }
+
+  @Post('fields')
+  @RequirePermission(Permission.ASSET_TYPE_MANAGE)
+  createField(@Body() dto: CreateFieldDefDto) {
+    return this.svc.createField(dto);
+  }
+
+  @Patch('fields/:id')
+  @RequirePermission(Permission.ASSET_TYPE_MANAGE)
+  updateField(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateFieldDefDto,
+  ) {
+    return this.svc.updateField(id, dto);
+  }
+
+  @Delete('fields/:id')
+  @HttpCode(200)
+  @RequirePermission(Permission.ASSET_TYPE_MANAGE)
+  removeField(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.svc.removeField(id);
+  }
+}

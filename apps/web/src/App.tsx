@@ -6,10 +6,13 @@ import {
 import { AppShell } from './components/AppShell';
 import { AssetsListPage } from './pages/AssetsListPage';
 import { AssetFormPage } from './pages/AssetFormPage';
+import { AdminAssetTypesPage } from './pages/AdminAssetTypesPage';
+import { AdminAssetTypeDetailPage } from './pages/AdminAssetTypeDetailPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { RequireAdmin, RequirePermission } from './auth/RouteGuards';
 import { AuthGate } from './auth/AuthGate';
 import { AuthProvider } from './auth/AuthProvider';
+import { AssetTypesProvider } from './lib/asset-types-context';
 
 const router = createBrowserRouter([
   {
@@ -49,6 +52,22 @@ const router = createBrowserRouter([
           </RequireAdmin>
         ),
       },
+      {
+        path: 'admin/asset-types',
+        element: (
+          <RequirePermission permission="ASSET_TYPE_MANAGE">
+            <AdminAssetTypesPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'admin/asset-types/:id',
+        element: (
+          <RequirePermission permission="ASSET_TYPE_MANAGE">
+            <AdminAssetTypeDetailPage />
+          </RequirePermission>
+        ),
+      },
     ],
   },
 ]);
@@ -57,7 +76,9 @@ export function App() {
   return (
     <AuthProvider>
       <AuthGate>
-        <RouterProvider router={router} />
+        <AssetTypesProvider>
+          <RouterProvider router={router} />
+        </AssetTypesProvider>
       </AuthGate>
     </AuthProvider>
   );

@@ -1,21 +1,21 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   createAsset,
   getAsset,
+  listFieldDefs,
   updateAsset,
 } from '../lib/api';
 import {
-  ASSET_TYPE_LABEL,
-  CAMERA_USAGE_OPTIONS,
   OWNER_TYPE_OPTIONS,
   SECTOR_OPTIONS,
-  TYPE_OPTIONS,
+  typeOptions,
 } from '../lib/labels';
 import {
   type AssetPayload,
-  type AssetType,
-  type CameraUsage,
+  type AssetTypeFieldDef,
+  type CustomFieldValue,
+  type CustomFields,
   type OwnerType,
   type PhysicalAsset,
   type Sector,
@@ -24,10 +24,11 @@ import { Field } from '../components/Field';
 import { Combobox } from '../components/Combobox';
 import { DateInput } from '../components/DateInput';
 import { AssetHistoryPanel } from '../components/AssetHistoryPanel';
+import { useAssetTypes } from '../lib/asset-types-context';
 
 type FormState = {
   identifier: string;
-  type: AssetType;
+  typeId: string;
   brand: string;
   model: string;
   purchaseDate: string;
@@ -40,37 +41,34 @@ type FormState = {
   prextraInvoice: string;
   serialNumber: string;
   label: string;
-  monitorTouch: boolean;
-  phoneFactory: boolean;
-  cameraUsage: CameraUsage | '';
-  securityDoor: string;
+  /** Per-def input state — strings for TEXT/NUMBER/SELECT, booleans for BOOLEAN. */
+  customInputs: Record<string, string | boolean>;
 };
 
-const emptyState: FormState = {
-  identifier: '',
-  type: 'COMPUTER',
-  brand: '',
-  model: '',
-  purchaseDate: '',
-  supplier: '',
-  priceInput: '',
-  ownerType: 'EMPLOYEE',
-  ownerEmployee: '',
-  ownerSector: '',
-  warrantyEndDate: '',
-  prextraInvoice: '',
-  serialNumber: '',
-  label: '',
-  monitorTouch: false,
-  phoneFactory: false,
-  cameraUsage: '',
-  securityDoor: '',
-};
+function makeEmptyState(defaultTypeId: string): FormState {
+  return {
+    identifier: '',
+    typeId: defaultTypeId,
+    brand: '',
+    model: '',
+    purchaseDate: '',
+    supplier: '',
+    priceInput: '',
+    ownerType: 'EMPLOYEE',
+    ownerEmployee: '',
+    ownerSector: '',
+    warrantyEndDate: '',
+    prextraInvoice: '',
+    serialNumber: '',
+    label: '',
+    customInputs: {},
+  };
+}
 
 function fromAsset(a: PhysicalAsset): FormState {
   return {
     identifier: a.identifier,
-    type: a.type,
+    typeId: a.typeId,
     brand: a.brand,
     model: a.model,
     purchaseDate: a.purchaseDate.slice(0, 10),
@@ -83,18 +81,50 @@ function fromAsset(a: PhysicalAsset): FormState {
     prextraInvoice: a.prextraInvoice ?? '',
     serialNumber: a.serialNumber ?? '',
     label: a.label ?? '',
-    monitorTouch: a.monitorTouch ?? false,
-    phoneFactory: a.phoneFactory ?? false,
-    cameraUsage: a.cameraUsage ?? '',
-    securityDoor: a.securityDoor != null ? String(a.securityDoor) : '',
+    customInputs: customValuesToInputs(a.customFields),
   };
 }
 
-function toPayload(s: FormState): AssetPayload {
+function customValuesToInputs(values: CustomFields): Record<string, string | boolean> {
+  const out: Record<string, string | boolean> = {};
+  for (const [k, v] of Object.entries(values)) {
+    if (v === null || v === undefined) continue;
+    out[k] = typeof v === 'boolean' ? v : String(v);
+  }
+  return out;
+}
+
+function inputsToCustomFields(
+  defs: AssetTypeFieldDef[],
+  inputs: Record<string, string | boolean>,
+): CustomFields {
+  const out: CustomFields = {};
+  for (const def of defs) {
+    const raw = inputs[def.key];
+    let value: CustomFieldValue = null;
+    if (def.kind === 'BOOLEAN') {
+      value = typeof raw === 'boolean' ? raw : false;
+    } else if (raw === undefined || raw === '' || raw === null) {
+      value = null;
+    } else if (def.kind === 'NUMBER') {
+      const num = Number(String(raw).replace(',', '.'));
+      value = Number.isFinite(num) ? num : null;
+    } else {
+      value = String(raw);
+    }
+    out[def.key] = value;
+  }
+  return out;
+}
+
+function toPayload(
+  s: FormState,
+  defs: AssetTypeFieldDef[],
+): AssetPayload {
   const priceCents = Math.round(parseFloat(s.priceInput.replace(',', '.')) * 100);
   return {
     identifier: s.identifier.trim(),
-    type: s.type,
+    typeId: s.typeId,
     brand: s.brand.trim(),
     model: s.model.trim(),
     purchaseDate: s.purchaseDate,
@@ -107,13 +137,7 @@ function toPayload(s: FormState): AssetPayload {
     prextraInvoice: s.prextraInvoice.trim() || null,
     serialNumber: s.serialNumber.trim() || null,
     label: s.label.trim() || null,
-    monitorTouch: s.type === 'MONITOR' ? s.monitorTouch : null,
-    phoneFactory: s.type === 'PHONE' ? s.phoneFactory : null,
-    cameraUsage: s.type === 'CAMERA' ? (s.cameraUsage || null) : null,
-    securityDoor:
-      s.type === 'SECURITY_MODULE' && s.securityDoor
-        ? parseInt(s.securityDoor, 10)
-        : null,
+    customFields: inputsToCustomFields(defs, s.customInputs),
   };
 }
 
@@ -121,33 +145,65 @@ export function AssetFormPage() {
   const { id } = useParams<{ id?: string }>();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
-  const [state, setState] = useState<FormState>(emptyState);
+  const { types } = useAssetTypes();
+  const typeOpts = useMemo(() => typeOptions(types), [types]);
+  const defaultTypeId = types[0]?.id ?? '';
+
+  const [state, setState] = useState<FormState>(() => makeEmptyState(defaultTypeId));
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [assetCreatedAt, setAssetCreatedAt] = useState<string | null>(null);
+  const [defs, setDefs] = useState<AssetTypeFieldDef[]>([]);
+  const [defsLoading, setDefsLoading] = useState(false);
+  const [loadedTypeId, setLoadedTypeId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      // Once the types list arrives, make sure the form has a real default.
+      setState((s) => (s.typeId ? s : { ...s, typeId: defaultTypeId }));
+      return;
+    }
     setLoading(true);
     getAsset(id)
       .then((a) => {
         setState(fromAsset(a));
         setAssetCreatedAt(a.createdAt);
+        setLoadedTypeId(a.typeId);
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, defaultTypeId]);
+
+  useEffect(() => {
+    if (!state.typeId) {
+      setDefs([]);
+      return;
+    }
+    setDefsLoading(true);
+    listFieldDefs(state.typeId)
+      .then((d) => {
+        setDefs(d);
+        if (loadedTypeId !== null && loadedTypeId !== state.typeId) {
+          setState((s) => ({ ...s, customInputs: {} }));
+        }
+      })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setDefsLoading(false));
+  }, [state.typeId, loadedTypeId]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setState((s) => ({ ...s, [key]: value }));
+
+  const setCustom = (key: string, value: string | boolean) =>
+    setState((s) => ({ ...s, customInputs: { ...s.customInputs, [key]: value } }));
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setSaving(true);
     try {
-      const payload = toPayload(state);
+      const payload = toPayload(state, defs);
       if (id) {
         await updateAsset(id, payload);
       } else {
@@ -160,6 +216,11 @@ export function AssetFormPage() {
       setSaving(false);
     }
   };
+
+  const sortedDefs = useMemo(
+    () => [...defs].sort((a, b) => a.order - b.order || a.key.localeCompare(b.key)),
+    [defs],
+  );
 
   if (loading) {
     return (
@@ -200,10 +261,10 @@ export function AssetFormPage() {
                   />
                 </Field>
                 <Field label="Type d’item" required>
-                  <Combobox<AssetType>
-                    value={state.type}
-                    onChange={(v) => v && set('type', v)}
-                    options={TYPE_OPTIONS}
+                  <Combobox<string>
+                    value={state.typeId}
+                    onChange={(v) => v && set('typeId', v)}
+                    options={typeOpts}
                     placeholder="Choisir un type…"
                     required
                   />
@@ -300,57 +361,24 @@ export function AssetFormPage() {
               </div>
             </section>
 
-            {(state.type === 'MONITOR' ||
-              state.type === 'PHONE' ||
-              state.type === 'CAMERA' ||
-              state.type === 'SECURITY_MODULE') && (
+            {sortedDefs.length > 0 && (
               <section className="form-section">
-                <div className="form-section__title">
-                  Spécifique au type — {ASSET_TYPE_LABEL[state.type]}
-                </div>
-                {state.type === 'MONITOR' && (
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={state.monitorTouch}
-                      onChange={(e) => set('monitorTouch', e.target.checked)}
-                    />
-                    Tactile
-                  </label>
-                )}
-                {state.type === 'PHONE' && (
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={state.phoneFactory}
-                      onChange={(e) => set('phoneFactory', e.target.checked)}
-                    />
-                    Téléphone d’usine
-                  </label>
-                )}
-                {state.type === 'CAMERA' && (
-                  <Field label="Usage" required>
-                    <Combobox<CameraUsage>
-                      value={state.cameraUsage}
-                      onChange={(v) => set('cameraUsage', v)}
-                      options={CAMERA_USAGE_OPTIONS}
-                      placeholder="Choisir un usage…"
-                      required
-                    />
-                  </Field>
-                )}
-                {state.type === 'SECURITY_MODULE' && (
-                  <Field label="Porte (numéro)" required>
-                    <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      className="input"
-                      value={state.securityDoor}
-                      onChange={(e) => set('securityDoor', e.target.value)}
-                      required
-                    />
-                  </Field>
+                <div className="form-section__title">Champs personnalisés</div>
+                {defsLoading ? (
+                  <div className="empty">
+                    <span className="spinner" />
+                  </div>
+                ) : (
+                  <div className="field-row">
+                    {sortedDefs.map((def) => (
+                      <CustomFieldInput
+                        key={def.id}
+                        def={def}
+                        value={state.customInputs[def.key]}
+                        onChange={(v) => setCustom(def.key, v)}
+                      />
+                    ))}
+                  </div>
                 )}
               </section>
             )}
@@ -410,11 +438,78 @@ export function AssetFormPage() {
               <AssetHistoryPanel
                 assetId={id}
                 assetCreatedAt={assetCreatedAt}
+                customDefs={defs}
               />
             )}
           </div>
         </div>
       </form>
     </>
+  );
+}
+
+function CustomFieldInput({
+  def,
+  value,
+  onChange,
+}: {
+  def: AssetTypeFieldDef;
+  value: string | boolean | undefined;
+  onChange: (v: string | boolean) => void;
+}) {
+  if (def.kind === 'BOOLEAN') {
+    return (
+      <Field label={def.label} required={def.required}>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={value === true}
+            onChange={(e) => onChange(e.target.checked)}
+          />
+          {def.label}
+        </label>
+      </Field>
+    );
+  }
+
+  if (def.kind === 'SELECT') {
+    return (
+      <Field label={def.label} required={def.required}>
+        <Combobox<string>
+          value={typeof value === 'string' ? value : ''}
+          onChange={(v) => onChange(v)}
+          options={def.options}
+          placeholder="Choisir…"
+          required={def.required}
+        />
+      </Field>
+    );
+  }
+
+  if (def.kind === 'NUMBER') {
+    return (
+      <Field label={def.label} required={def.required}>
+        <input
+          type="number"
+          step="any"
+          className="input"
+          value={typeof value === 'string' ? value : ''}
+          onChange={(e) => onChange(e.target.value)}
+          required={def.required}
+        />
+      </Field>
+    );
+  }
+
+  return (
+    <Field label={def.label} required={def.required}>
+      <input
+        type="text"
+        className="input"
+        value={typeof value === 'string' ? value : ''}
+        onChange={(e) => onChange(e.target.value)}
+        required={def.required}
+      />
+    </Field>
   );
 }

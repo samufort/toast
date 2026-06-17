@@ -266,6 +266,42 @@
 
 .input--date { cursor: pointer; }
 
+.input--mini {
+  width: 64px;
+  padding: 6px 8px;
+  font-size: var(--fs-xs);
+}
+
+.textarea {
+  font-family: var(--font-mono);
+  resize: vertical;
+  min-height: 70px;
+}
+
+.textarea--inline {
+  font-size: var(--fs-xs);
+  padding: 6px 8px;
+  min-height: 50px;
+}
+
+.field-def-add,
+.asset-type-add {
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-alt);
+}
+
+.asset-type-fields-card {
+  margin-top: var(--space-5);
+}
+
+.is-selected-row > td {
+  background: var(--color-primary-50);
+}
+
+.table--clickable tbody tr {
+  cursor: pointer;
+}
+
 /* ---------- Combobox ---------- */
 .combo {
   position: relative;

@@ -1,36 +1,16 @@
 import type { Permission } from '../auth/permissions';
 import {
-  ASSET_TYPES,
-  CAMERA_USAGES,
+  ASSET_FIELD_KINDS,
   OWNER_TYPES,
   SECTORS,
   type AssetDiffValue,
+  type AssetFieldKind,
   type AssetHistoryAction,
   type AssetType,
-  type CameraUsage,
+  type AssetTypeFieldDef,
   type OwnerType,
   type Sector,
 } from './types';
-
-export const ASSET_TYPE_LABEL: Record<AssetType, string> = {
-  COMPUTER: 'Ordinateur',
-  MONITOR: 'Écran',
-  PHONE: 'Téléphone',
-  SWITCH: 'Switch',
-  WIFI_TRANSMITTER: 'Transmetteur WiFi',
-  BATTERY: 'Batterie',
-  RECORDER: 'Enregistreur',
-  CAMERA: 'Caméra',
-  SECURITY_MODULE: 'Module de sécurité',
-  FIREWALL: 'Pare-Feu',
-  ROUTER: 'Routeur',
-  SERVER: 'Serveur',
-  TELEVISION: 'Téléviseur',
-  TABLET: 'Tablette',
-  SCANNER: 'Scanneur',
-  PAPER_PRINTER: 'Imprimante papier',
-  LABEL_PRINTER: 'Imprimante étiquette',
-};
 
 export const OWNER_TYPE_LABEL: Record<OwnerType, string> = {
   EMPLOYEE: 'Employé',
@@ -53,17 +33,14 @@ export const SECTOR_LABEL: Record<Sector, string> = {
   ROTOX: 'Département Rotox',
 };
 
-export const CAMERA_USAGE_LABEL: Record<CameraUsage, string> = {
-  SECURITY: 'Sécurité',
-  OPERATIONS: 'Opérations',
+export const ASSET_FIELD_KIND_LABEL: Record<AssetFieldKind, string> = {
+  TEXT: 'Texte',
+  NUMBER: 'Nombre',
+  BOOLEAN: 'Booléen',
+  SELECT: 'Liste déroulante',
 };
 
 type Option<T extends string> = { value: T; label: string };
-
-export const TYPE_OPTIONS: Option<AssetType>[] = ASSET_TYPES.map((t) => ({
-  value: t,
-  label: ASSET_TYPE_LABEL[t],
-}));
 
 export const OWNER_TYPE_OPTIONS: Option<OwnerType>[] = OWNER_TYPES.map((t) => ({
   value: t,
@@ -75,10 +52,14 @@ export const SECTOR_OPTIONS: Option<Sector>[] = SECTORS.map((s) => ({
   label: SECTOR_LABEL[s],
 }));
 
-export const CAMERA_USAGE_OPTIONS: Option<CameraUsage>[] = CAMERA_USAGES.map((u) => ({
-  value: u,
-  label: CAMERA_USAGE_LABEL[u],
+export const FIELD_KIND_OPTIONS: Option<AssetFieldKind>[] = ASSET_FIELD_KINDS.map((k) => ({
+  value: k,
+  label: ASSET_FIELD_KIND_LABEL[k],
 }));
+
+export function typeOptions(types: AssetType[]): Option<string>[] {
+  return types.map((t) => ({ value: t.id, label: t.label }));
+}
 
 export function formatPrice(cents: number): string {
   return new Intl.NumberFormat('fr-CA', {
@@ -105,12 +86,13 @@ export const ASSET_HISTORY_ACTION_LABEL: Record<AssetHistoryAction, string> = {
 };
 
 /**
- * French labels for PhysicalAsset fields, used by the history timeline to
- * render diffs. Keep keys aligned with the DIFF_FIELDS constant on the API.
+ * French labels for built-in PhysicalAsset fields, used by the history timeline
+ * to render diffs. Custom fields resolve their labels via the field def lookup
+ * passed to formatAssetValue / fieldLabel.
  */
 export const ASSET_FIELD_LABEL: Record<string, string> = {
   identifier: 'Identifiant',
-  type: 'Type',
+  typeId: 'Type',
   brand: 'Marque',
   model: 'Modèle',
   purchaseDate: 'Date d’achat',
@@ -123,20 +105,42 @@ export const ASSET_FIELD_LABEL: Record<string, string> = {
   prextraInvoice: 'Facture Prextra',
   serialNumber: 'Numéro de série',
   label: 'Label',
-  monitorTouch: 'Tactile',
-  phoneFactory: 'Téléphone d’usine',
-  cameraUsage: 'Usage',
-  securityDoor: 'Porte',
 };
 
-export function formatAssetValue(field: string, value: AssetDiffValue): string {
+export function fieldLabel(
+  field: string,
+  defByKey: Map<string, AssetTypeFieldDef>,
+): string {
+  return ASSET_FIELD_LABEL[field] ?? defByKey.get(field)?.label ?? field;
+}
+
+/**
+ * Resolve a `typeId` diff value to a label. Falls back to lookup by `key`
+ * because pre-refactor history rows store the enum-string (e.g. "MONITOR")
+ * rather than a UUID.
+ */
+function resolveTypeLabel(
+  value: string,
+  typeById: Map<string, AssetType>,
+  typeByKey: Map<string, AssetType>,
+): string {
+  return typeById.get(value)?.label ?? typeByKey.get(value)?.label ?? value;
+}
+
+export function formatAssetValue(
+  field: string,
+  value: AssetDiffValue,
+  defByKey: Map<string, AssetTypeFieldDef>,
+  typeById: Map<string, AssetType>,
+  typeByKey: Map<string, AssetType>,
+): string {
   if (value === null || value === undefined) return '—';
   if (field === 'priceCents' && typeof value === 'number') return formatPrice(value);
   if ((field === 'purchaseDate' || field === 'warrantyEndDate') && typeof value === 'string') {
     return formatDate(value);
   }
-  if (field === 'type' && typeof value === 'string' && value in ASSET_TYPE_LABEL) {
-    return ASSET_TYPE_LABEL[value as AssetType];
+  if ((field === 'typeId' || field === 'type') && typeof value === 'string') {
+    return resolveTypeLabel(value, typeById, typeByKey);
   }
   if (field === 'ownerType' && typeof value === 'string' && value in OWNER_TYPE_LABEL) {
     return OWNER_TYPE_LABEL[value as OwnerType];
@@ -144,10 +148,15 @@ export function formatAssetValue(field: string, value: AssetDiffValue): string {
   if (field === 'ownerSector' && typeof value === 'string' && value in SECTOR_LABEL) {
     return SECTOR_LABEL[value as Sector];
   }
-  if (field === 'cameraUsage' && typeof value === 'string' && value in CAMERA_USAGE_LABEL) {
-    return CAMERA_USAGE_LABEL[value as CameraUsage];
+
+  const def = defByKey.get(field);
+  if (def?.kind === 'SELECT' && typeof value === 'string') {
+    const opt = def.options.find((o) => o.value === value);
+    if (opt) return opt.label;
   }
-  if (typeof value === 'boolean') return value ? 'Oui' : 'Non';
+  if (def?.kind === 'BOOLEAN' || typeof value === 'boolean') {
+    return value ? 'Oui' : 'Non';
+  }
   return String(value);
 }
 
@@ -178,6 +187,13 @@ export const PERMISSION_CATALOGUE: PermissionGroup[] = [
     permissions: [
       { value: 'PHYSICAL_ASSET_READ', label: 'Lecture' },
       { value: 'PHYSICAL_ASSET_MANAGE', label: 'Gestion' },
+    ],
+  },
+  {
+    key: 'asset_types',
+    label: 'Types d’actifs',
+    permissions: [
+      { value: 'ASSET_TYPE_MANAGE', label: 'Gestion des types et de leurs champs' },
     ],
   },
 ];
