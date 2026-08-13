@@ -1,0 +1,40 @@
+name: Deploy
+
+# Push to main -> the self-hosted runner on the VM builds and redeploys.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never let two deploys run at once; don't cancel an in-flight one mid-migration.
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux]
+    env:
+      COMPOSE_FILE: docker-compose.prod.yml
+      VITE_AZURE_TENANT_ID: ${{ secrets.VITE_AZURE_TENANT_ID }}
+      VITE_AZURE_CLIENT_ID: ${{ secrets.VITE_AZURE_CLIENT_ID }}
+      # Name of the existing Postgres container's Docker network.
+      POSTGRES_NETWORK: ${{ vars.POSTGRES_NETWORK }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build images
+        run: docker compose build
+
+      # Apply pending migrations before swapping the running containers, so a
+      # bad migration fails the deploy loudly instead of crash-looping the api.
+      # Uses env_file (/opt/toast/api.env) for DATABASE_URL and the external
+      # network to reach the Postgres container.
+      - name: Run database migrations
+        run: docker compose run --rm api npx prisma migrate deploy
+
+      - name: Start services
+        run: docker compose up -d
+
+      - name: Prune dangling images
+        run: docker image prune -f

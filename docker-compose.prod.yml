@@ -1,0 +1,44 @@
+# Production stack for the on-prem VM.
+# - No Postgres service: reuses the existing Postgres container. Both api and
+#   web join that container's (external) network so `toast-postgres` resolves.
+# - restart: unless-stopped + `systemctl enable docker` => auto-boot after a
+#   VM reboot.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: toast-api:latest
+    restart: unless-stopped
+    # Runtime secrets live on the VM, outside git. See DEPLOY.md.
+    env_file:
+      - /opt/toast/api.env
+    expose:
+      - "3000"
+    networks:
+      - toast-db
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # Baked into the bundle at build time (from CI secrets).
+        VITE_AZURE_TENANT_ID: ${VITE_AZURE_TENANT_ID}
+        VITE_AZURE_CLIENT_ID: ${VITE_AZURE_CLIENT_ID}
+    image: toast-web:latest
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+    networks:
+      - toast-db
+
+networks:
+  # The network the existing Postgres container is attached to. Find it with
+  # `docker network ls` (default for the dev compose is `toast_default`) and
+  # override via the POSTGRES_NETWORK env var if it differs.
+  toast-db:
+    external: true
+    name: ${POSTGRES_NETWORK:-toast_default}

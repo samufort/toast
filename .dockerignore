@@ -1,0 +1,20 @@
+# Deps + build artifacts — rebuilt inside the image.
+node_modules
+**/node_modules
+dist
+**/dist
+
+# Committed tsbuildinfo would make tsc/nest skip emit -> dist/main.js missing
+# -> MODULE_NOT_FOUND at boot (see CLAUDE.md "deleteOutDir + incremental").
+**/*.tsbuildinfo
+
+# Secrets and local env — never bake into an image.
+.env
+**/.env
+
+# Not needed in the build context.
+.git
+.github
+**/*.md
+docker-compose.yml
+docker-compose.prod.yml
