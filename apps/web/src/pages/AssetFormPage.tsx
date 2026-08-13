@@ -24,6 +24,8 @@ import { Field } from '../components/Field';
 import { Combobox } from '../components/Combobox';
 import { DateInput } from '../components/DateInput';
 import { AssetHistoryPanel } from '../components/AssetHistoryPanel';
+import { AssetTasksCard } from '../components/AssetTasksCard';
+import { useAuth } from '../auth/AuthProvider';
 import { useAssetTypes } from '../lib/asset-types-context';
 
 type FormState = {
@@ -146,8 +148,12 @@ export function AssetFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const { types } = useAssetTypes();
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission('PHYSICAL_ASSET_MANAGE');
   const typeOpts = useMemo(() => typeOptions(types), [types]);
   const defaultTypeId = types[0]?.id ?? '';
+  const [historyTick, setHistoryTick] = useState(0);
+  const [tab, setTab] = useState<'info' | 'tasks' | 'history'>('info');
 
   const [state, setState] = useState<FormState>(() => makeEmptyState(defaultTypeId));
   const [loading, setLoading] = useState(isEdit);
@@ -245,6 +251,39 @@ export function AssetFormPage() {
 
       {error && <div className="banner banner--error">{error}</div>}
 
+      {isEdit && (
+        <div className="tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'info'}
+            className={`tabs__tab ${tab === 'info' ? 'is-active' : ''}`}
+            onClick={() => setTab('info')}
+          >
+            Informations
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'tasks'}
+            className={`tabs__tab ${tab === 'tasks' ? 'is-active' : ''}`}
+            onClick={() => setTab('tasks')}
+          >
+            Tâches
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'history'}
+            className={`tabs__tab ${tab === 'history' ? 'is-active' : ''}`}
+            onClick={() => setTab('history')}
+          >
+            Historique
+          </button>
+        </div>
+      )}
+
+      {(!isEdit || tab === 'info') && (
       <form onSubmit={onSubmit}>
         <div className="card">
           <div className="card__body">
@@ -433,17 +472,36 @@ export function AssetFormPage() {
                 </button>
               </div>
             </div>
-
-            {isEdit && id && assetCreatedAt && (
-              <AssetHistoryPanel
-                assetId={id}
-                assetCreatedAt={assetCreatedAt}
-                customDefs={defs}
-              />
-            )}
           </div>
         </div>
       </form>
+      )}
+
+      {isEdit && tab === 'tasks' && id && state.typeId && (
+        <div className="card">
+          <div className="card__body">
+            <AssetTasksCard
+              assetId={id}
+              typeId={state.typeId}
+              canManage={canManage}
+              onHistoryShouldRefresh={() => setHistoryTick((n) => n + 1)}
+            />
+          </div>
+        </div>
+      )}
+
+      {isEdit && tab === 'history' && id && assetCreatedAt && (
+        <div className="card">
+          <div className="card__body">
+            <AssetHistoryPanel
+              assetId={id}
+              assetCreatedAt={assetCreatedAt}
+              customDefs={defs}
+              refreshKey={historyTick}
+            />
+          </div>
+        </div>
+      )}
     </>
   );
 }

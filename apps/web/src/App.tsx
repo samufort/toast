@@ -8,11 +8,13 @@ import { AssetsListPage } from './pages/AssetsListPage';
 import { AssetFormPage } from './pages/AssetFormPage';
 import { AdminAssetTypesPage } from './pages/AdminAssetTypesPage';
 import { AdminAssetTypeDetailPage } from './pages/AdminAssetTypeDetailPage';
+import { AdminTeamsPage } from './pages/AdminTeamsPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
 import { RequireAdmin, RequirePermission } from './auth/RouteGuards';
 import { AuthGate } from './auth/AuthGate';
 import { AuthProvider } from './auth/AuthProvider';
 import { AssetTypesProvider } from './lib/asset-types-context';
+import { TeamsProvider } from './lib/teams-context';
 
 const router = createBrowserRouter([
   {
@@ -53,6 +55,14 @@ const router = createBrowserRouter([
         ),
       },
       {
+        path: 'admin/teams',
+        element: (
+          <RequireAdmin>
+            <AdminTeamsPage />
+          </RequireAdmin>
+        ),
+      },
+      {
         path: 'admin/asset-types',
         element: (
           <RequirePermission permission="ASSET_TYPE_MANAGE">
@@ -77,7 +87,9 @@ export function App() {
     <AuthProvider>
       <AuthGate>
         <AssetTypesProvider>
-          <RouterProvider router={router} />
+          <TeamsProvider>
+            <RouterProvider router={router} />
+          </TeamsProvider>
         </AssetTypesProvider>
       </AuthGate>
     </AuthProvider>

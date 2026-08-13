@@ -2,13 +2,16 @@ import type { Permission } from '../auth/permissions';
 import {
   ASSET_FIELD_KINDS,
   OWNER_TYPES,
+  RECURRENCE_UNITS,
   SECTORS,
   type AssetDiffValue,
   type AssetFieldKind,
   type AssetHistoryAction,
+  type AssetTaskStatus,
   type AssetType,
   type AssetTypeFieldDef,
   type OwnerType,
+  type RecurrenceUnit,
   type Sector,
 } from './types';
 
@@ -83,7 +86,49 @@ export const ASSET_HISTORY_ACTION_LABEL: Record<AssetHistoryAction, string> = {
   UPDATED: 'Modifié',
   DEACTIVATED: 'Désactivé',
   REACTIVATED: 'Réactivé',
+  TASK_SCHEDULED: 'Tâche planifiée',
+  TASK_DONE: 'Tâche effectuée',
+  TASK_CANCELLED: 'Tâche annulée',
 };
+
+export const ASSET_TASK_STATUS_LABEL: Record<AssetTaskStatus, string> = {
+  SCHEDULED: 'Planifiée',
+  DONE: 'Effectuée',
+  CANCELLED: 'Annulée',
+};
+
+/** Singular labels for "every N <unit>" rendering. */
+export const RECURRENCE_UNIT_SINGULAR: Record<RecurrenceUnit, string> = {
+  DAY: 'jour',
+  WEEK: 'semaine',
+  MONTH: 'mois',
+  YEAR: 'an',
+};
+
+/** Plural labels (for N>1). MONTH is invariant. */
+export const RECURRENCE_UNIT_PLURAL: Record<RecurrenceUnit, string> = {
+  DAY: 'jours',
+  WEEK: 'semaines',
+  MONTH: 'mois',
+  YEAR: 'ans',
+};
+
+export const RECURRENCE_UNIT_OPTIONS: Option<RecurrenceUnit>[] = RECURRENCE_UNITS.map((u) => ({
+  value: u,
+  label: RECURRENCE_UNIT_PLURAL[u],
+}));
+
+export function formatRecurrence(
+  interval: number | null,
+  unit: RecurrenceUnit | null,
+): string {
+  if (!interval || !unit) return 'Aucune';
+  if (interval === 1) {
+    // "tous les jours/semaines/mois/ans" reads better than "tous les 1 jour"
+    return `Tous les ${RECURRENCE_UNIT_PLURAL[unit]}`;
+  }
+  return `Tous les ${interval} ${RECURRENCE_UNIT_PLURAL[unit]}`;
+}
 
 /**
  * French labels for built-in PhysicalAsset fields, used by the history timeline

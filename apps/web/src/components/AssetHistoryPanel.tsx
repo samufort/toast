@@ -7,6 +7,7 @@ import {
   formatDateTime,
 } from '../lib/labels';
 import { useAssetTypes } from '../lib/asset-types-context';
+import { useTeams } from '../lib/teams-context';
 import type {
   AssetHistoryActor,
   AssetHistoryEvent,
@@ -24,12 +25,22 @@ type Props = {
   assetCreatedAt: string;
   /** Field defs for the asset's current type — drives custom-field labels and value formatting. */
   customDefs: AssetTypeFieldDef[];
+  /** Bumped by the parent to force a refetch (e.g. after a task transition). */
+  refreshKey?: number;
 };
 
-export function AssetHistoryPanel({ assetId, assetCreatedAt, customDefs }: Props) {
+const TASK_ACTIONS = new Set(['TASK_SCHEDULED', 'TASK_DONE', 'TASK_CANCELLED']);
+
+export function AssetHistoryPanel({
+  assetId,
+  assetCreatedAt,
+  customDefs,
+  refreshKey = 0,
+}: Props) {
   const [events, setEvents] = useState<AssetHistoryEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { byId: typeById, byKey: typeByKey } = useAssetTypes();
+  const { byId: teamById } = useTeams();
 
   const defByKey = useMemo(
     () => new Map(customDefs.map((d) => [d.key, d])),
@@ -42,7 +53,7 @@ export function AssetHistoryPanel({ assetId, assetCreatedAt, customDefs }: Props
     getAssetHistory(assetId)
       .then(setEvents)
       .catch((e) => setError((e as Error).message));
-  }, [assetId]);
+  }, [assetId, refreshKey]);
 
   return (
     <section className="form-section">
@@ -70,6 +81,19 @@ export function AssetHistoryPanel({ assetId, assetCreatedAt, customDefs }: Props
                   par {actorName(event.actor)} · {formatDateTime(event.createdAt)}
                 </span>
               </div>
+
+              {TASK_ACTIONS.has(event.action) && event.task && (
+                <div className="timeline__diff">
+                  <span className="timeline__task">{event.task.name}</span>
+                  {event.task.teamId && teamById.get(event.task.teamId) && (
+                    <span className="timeline__meta">
+                      {' · '}
+                      {teamById.get(event.task.teamId)?.name}
+                    </span>
+                  )}
+                </div>
+              )}
+
               {event.action === 'UPDATED' &&
                 Object.keys(event.changes).length > 0 && (
                   <ul className="timeline__diff">

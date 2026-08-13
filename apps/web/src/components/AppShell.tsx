@@ -29,12 +29,20 @@ export function AppShell({ children }: { children?: ReactNode }) {
             </NavLink>
           )}
           {user?.isAdmin && (
-            <NavLink
-              to="/admin/users"
-              className={({ isActive }) => (isActive ? 'active' : '')}
-            >
-              Utilisateurs
-            </NavLink>
+            <>
+              <NavLink
+                to="/admin/teams"
+                className={({ isActive }) => (isActive ? 'active' : '')}
+              >
+                Équipes
+              </NavLink>
+              <NavLink
+                to="/admin/users"
+                className={({ isActive }) => (isActive ? 'active' : '')}
+              >
+                Utilisateurs
+              </NavLink>
+            </>
           )}
         </nav>
         {user && (

@@ -2,15 +2,26 @@ import type { AuthUser, Permission } from '../auth/permissions';
 import type {
   AssetHistoryEvent,
   AssetPayload,
+  AssetTask,
+  AssetTaskHistoryEvent,
+  AssetTaskPayload,
+  AssetTaskTransitionPayload,
+  AssetTaskUpdatePayload,
   AssetType,
   AssetTypeFieldDef,
   AssetTypePayload,
+  AssetTypeTaskTemplate,
   AssetTypeUpdatePayload,
   FieldDefPayload,
   FieldDefUpdatePayload,
   ListFilters,
   ListResult,
   PhysicalAsset,
+  TaskTemplatePayload,
+  TaskTemplateUpdatePayload,
+  Team,
+  TeamPayload,
+  TeamUpdatePayload,
 } from './types';
 
 export type HealthResponse = {
@@ -212,4 +223,104 @@ export function updateFieldDef(
 
 export function deleteFieldDef(id: string): Promise<{ id: string }> {
   return request<{ id: string }>(`/asset-types/fields/${id}`, { method: 'DELETE' });
+}
+
+// Task templates (on AssetType)
+
+export function listTaskTemplates(assetTypeId: string): Promise<AssetTypeTaskTemplate[]> {
+  return request<AssetTypeTaskTemplate[]>(`/asset-types/${assetTypeId}/task-templates`);
+}
+
+export function createTaskTemplate(
+  assetTypeId: string,
+  payload: TaskTemplatePayload,
+): Promise<AssetTypeTaskTemplate> {
+  return request<AssetTypeTaskTemplate>(`/asset-types/${assetTypeId}/task-templates`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateTaskTemplate(
+  id: string,
+  payload: TaskTemplateUpdatePayload,
+): Promise<AssetTypeTaskTemplate> {
+  return request<AssetTypeTaskTemplate>(`/asset-types/task-templates/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteTaskTemplate(id: string): Promise<{ id: string }> {
+  return request<{ id: string }>(`/asset-types/task-templates/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+// Asset tasks (per PhysicalAsset)
+
+export function listAssetTasks(assetId: string): Promise<AssetTask[]> {
+  return request<AssetTask[]>(`/assets/${assetId}/tasks`);
+}
+
+export function createAssetTask(
+  assetId: string,
+  payload: AssetTaskPayload,
+): Promise<AssetTask> {
+  return request<AssetTask>(`/assets/${assetId}/tasks`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAssetTask(
+  id: string,
+  payload: AssetTaskUpdatePayload,
+): Promise<AssetTask> {
+  return request<AssetTask>(`/asset-tasks/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAssetTask(id: string): Promise<{ id: string }> {
+  return request<{ id: string }>(`/asset-tasks/${id}`, { method: 'DELETE' });
+}
+
+export function transitionAssetTask(
+  id: string,
+  payload: AssetTaskTransitionPayload,
+): Promise<AssetTask> {
+  return request<AssetTask>(`/asset-tasks/${id}/transition`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getAssetTaskHistory(id: string): Promise<AssetTaskHistoryEvent[]> {
+  return request<AssetTaskHistoryEvent[]>(`/asset-tasks/${id}/history`);
+}
+
+// Teams
+
+export function listTeams(): Promise<Team[]> {
+  return request<Team[]>('/teams');
+}
+
+export function createTeam(payload: TeamPayload): Promise<Team> {
+  return request<Team>('/teams', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateTeam(id: string, payload: TeamUpdatePayload): Promise<Team> {
+  return request<Team>(`/teams/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteTeam(id: string): Promise<{ id: string }> {
+  return request<{ id: string }>(`/teams/${id}`, { method: 'DELETE' });
 }

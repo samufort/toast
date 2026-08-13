@@ -302,6 +302,166 @@
   cursor: pointer;
 }
 
+/* ---------- Asset tasks ---------- */
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.task-card,
+.task-suggestion {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.task-card__head,
+.task-suggestion__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.task-meta {
+  font-size: var(--fs-xs);
+  color: var(--color-text-tertiary);
+}
+
+.task-description {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
+}
+
+.task-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.task-card__transitions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.task-suggestions {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--color-border);
+}
+
+.task-adhoc-toggle {
+  align-self: flex-start;
+  margin-top: var(--space-3);
+}
+
+.task-adhoc-form {
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.timeline__action--task_scheduled {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  border-color: transparent;
+}
+
+.timeline__action--task_done {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border-color: transparent;
+}
+
+.timeline__action--task_cancelled {
+  background: var(--color-muted-bg);
+  color: var(--color-muted);
+  border-color: transparent;
+}
+
+.timeline__task {
+  font-weight: var(--fw-semibold);
+}
+
+.timeline__notes {
+  margin-top: var(--space-2);
+  font-style: italic;
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
+}
+
+.recurrence-inputs {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.recurrence-inputs .input--mini {
+  flex: 0 0 80px;
+}
+
+.recurrence-inputs .combo {
+  flex: 1 1 auto;
+  min-width: 100px;
+}
+
+/* ---------- Tabs ---------- */
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: var(--space-4);
+}
+
+.tabs__tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 10px 16px;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.tabs__tab:hover {
+  color: var(--color-text);
+  background: var(--color-surface-hover);
+}
+
+.tabs__tab.is-active {
+  color: var(--color-primary);
+  border-bottom-color: var(--color-primary);
+}
+
+.task-history-toggle {
+  align-self: flex-start;
+  padding-left: 0;
+}
+
+.task-history {
+  margin-top: var(--space-3);
+}
+
 /* ---------- Combobox ---------- */
 .combo {
   position: relative;

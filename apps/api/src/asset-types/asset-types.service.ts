@@ -4,13 +4,21 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AssetType, AssetTypeFieldDef, Prisma } from '@prisma/client';
+import {
+  AssetType,
+  AssetTypeFieldDef,
+  AssetTypeTaskTemplate,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAssetTypeDto } from './dto/create-asset-type.dto';
 import { CreateFieldDefDto } from './dto/create-field-def.dto';
+import { CreateTaskTemplateDto } from './dto/create-task-template.dto';
 import { UpdateAssetTypeDto } from './dto/update-asset-type.dto';
 import { UpdateFieldDefDto } from './dto/update-field-def.dto';
+import { UpdateTaskTemplateDto } from './dto/update-task-template.dto';
 import { assertValidKey, normalizeOptions, slugifyKey } from './field-defs.shared';
+import { normalizeRecurrence } from './recurrence.shared';
 
 @Injectable()
 export class AssetTypesService {
@@ -116,6 +124,107 @@ export class AssetTypesService {
     await this.getField(id);
     await this.prisma.assetTypeFieldDef.delete({ where: { id } });
     return { id };
+  }
+
+  // ---- Task templates ----
+
+  listTemplates(assetTypeId: string): Promise<AssetTypeTaskTemplate[]> {
+    return this.prisma.assetTypeTaskTemplate.findMany({
+      where: { assetTypeId },
+      orderBy: [{ order: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  async createTemplate(
+    assetTypeId: string,
+    dto: CreateTaskTemplateDto,
+  ): Promise<AssetTypeTaskTemplate> {
+    await this.getType(assetTypeId);
+    if (dto.teamId) await this.assertTeamExists(dto.teamId);
+    const rec = normalizeRecurrence(dto.recurrenceInterval, dto.recurrenceUnit);
+    try {
+      return await this.prisma.assetTypeTaskTemplate.create({
+        data: {
+          assetTypeId,
+          name: dto.name.trim(),
+          description: dto.description?.trim() || null,
+          teamId: dto.teamId ?? null,
+          recurrenceInterval: rec.interval,
+          recurrenceUnit: rec.unit,
+          order: dto.order ?? 0,
+        },
+      });
+    } catch (e) {
+      this.translateTemplateError(e, dto.name);
+    }
+  }
+
+  async updateTemplate(
+    id: string,
+    dto: UpdateTaskTemplateDto,
+  ): Promise<AssetTypeTaskTemplate> {
+    const existing = await this.getTemplate(id);
+    if (dto.teamId) await this.assertTeamExists(dto.teamId);
+    // Merge so we re-validate the (interval, unit) pair holistically.
+    const interval =
+      dto.recurrenceInterval === undefined
+        ? existing.recurrenceInterval
+        : dto.recurrenceInterval;
+    const unit =
+      dto.recurrenceUnit === undefined ? existing.recurrenceUnit : dto.recurrenceUnit;
+    const rec = normalizeRecurrence(interval, unit);
+    try {
+      return await this.prisma.assetTypeTaskTemplate.update({
+        where: { id },
+        data: {
+          name: dto.name?.trim() ?? undefined,
+          description:
+            dto.description === undefined
+              ? undefined
+              : dto.description?.trim() || null,
+          teamId: dto.teamId === undefined ? undefined : dto.teamId ?? null,
+          recurrenceInterval: rec.interval,
+          recurrenceUnit: rec.unit,
+          order: dto.order ?? undefined,
+        },
+      });
+    } catch (e) {
+      this.translateTemplateError(e, dto.name ?? '');
+    }
+  }
+
+  private async assertTeamExists(teamId: string): Promise<void> {
+    const found = await this.prisma.team.findUnique({
+      where: { id: teamId },
+      select: { id: true },
+    });
+    if (!found) {
+      throw new BadRequestException(`Équipe ${teamId} introuvable.`);
+    }
+  }
+
+  async removeTemplate(id: string): Promise<{ id: string }> {
+    await this.getTemplate(id);
+    await this.prisma.assetTypeTaskTemplate.delete({ where: { id } });
+    return { id };
+  }
+
+  private async getTemplate(id: string): Promise<AssetTypeTaskTemplate> {
+    const found = await this.prisma.assetTypeTaskTemplate.findUnique({ where: { id } });
+    if (!found) throw new NotFoundException(`Modèle de tâche ${id} introuvable.`);
+    return found;
+  }
+
+  private translateTemplateError(e: unknown, name: string): never {
+    if (
+      e instanceof Prisma.PrismaClientKnownRequestError &&
+      e.code === 'P2002'
+    ) {
+      throw new ConflictException(
+        `Un modèle de tâche nommé « ${name} » existe déjà pour ce type d’actif.`,
+      );
+    }
+    throw e as Error;
   }
 
   // ---- Helpers ----

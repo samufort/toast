@@ -14,8 +14,10 @@ import { RequirePermission } from '../auth/permissions.decorator';
 import { AssetTypesService } from './asset-types.service';
 import { CreateAssetTypeDto } from './dto/create-asset-type.dto';
 import { CreateFieldDefDto } from './dto/create-field-def.dto';
+import { CreateTaskTemplateDto } from './dto/create-task-template.dto';
 import { UpdateAssetTypeDto } from './dto/update-asset-type.dto';
 import { UpdateFieldDefDto } from './dto/update-field-def.dto';
+import { UpdateTaskTemplateDto } from './dto/update-task-template.dto';
 
 @Controller('asset-types')
 export class AssetTypesController {
@@ -80,5 +82,39 @@ export class AssetTypesController {
   @RequirePermission(Permission.ASSET_TYPE_MANAGE)
   removeField(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.svc.removeField(id);
+  }
+
+  // ---- Task templates ----
+
+  /** Anyone who can read assets needs templates to render suggestions on the asset form. */
+  @Get(':id/task-templates')
+  @RequirePermission(Permission.PHYSICAL_ASSET_READ)
+  listTemplates(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.svc.listTemplates(id);
+  }
+
+  @Post(':id/task-templates')
+  @RequirePermission(Permission.ASSET_TYPE_MANAGE)
+  createTemplate(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: CreateTaskTemplateDto,
+  ) {
+    return this.svc.createTemplate(id, dto);
+  }
+
+  @Patch('task-templates/:id')
+  @RequirePermission(Permission.ASSET_TYPE_MANAGE)
+  updateTemplate(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateTaskTemplateDto,
+  ) {
+    return this.svc.updateTemplate(id, dto);
+  }
+
+  @Delete('task-templates/:id')
+  @HttpCode(200)
+  @RequirePermission(Permission.ASSET_TYPE_MANAGE)
+  removeTemplate(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.svc.removeTemplate(id);
   }
 }

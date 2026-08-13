@@ -41,6 +41,31 @@ enum Permission {
   ASSET_TYPE_MANAGE
 }
 
+enum AssetTaskStatus {
+  SCHEDULED
+  DONE
+  CANCELLED
+}
+
+enum RecurrenceUnit {
+  DAY
+  WEEK
+  MONTH
+  YEAR
+}
+
+/// A responsible team that tasks can be assigned to. Person-level assignment
+/// is intentionally future work — for now the unit of accountability is the team.
+model Team {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  taskTemplates AssetTypeTaskTemplate[]
+  tasks         AssetTask[]
+}
+
 model User {
   id           String       @id @default(uuid())
   email        String       @unique
@@ -52,8 +77,8 @@ model User {
   updatedAt    DateTime     @updatedAt
   lastLoginAt  DateTime?
 
-  createdAssets  PhysicalAsset[] @relation("PhysicalAssetCreator")
-  assetHistory   AssetHistory[]  @relation("AssetHistoryActor")
+  createdAssets    PhysicalAsset[] @relation("PhysicalAssetCreator")
+  assetHistory     AssetHistory[]  @relation("AssetHistoryActor")
 
   @@index([isAdmin])
 }
@@ -85,6 +110,7 @@ model PhysicalAsset {
   createdBy       User?        @relation("PhysicalAssetCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   history         AssetHistory[]
+  tasks           AssetTask[]
 
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
@@ -101,6 +127,9 @@ enum AssetHistoryAction {
   UPDATED
   DEACTIVATED
   REACTIVATED
+  TASK_SCHEDULED
+  TASK_DONE
+  TASK_CANCELLED
 }
 
 model AssetHistory {
@@ -111,10 +140,16 @@ model AssetHistory {
   actor     User?              @relation("AssetHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
   action    AssetHistoryAction
   changes   Json
+  /// Populated for TASK_* actions; nullable for everything else.
+  taskId    String?
+  task      AssetTask?         @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  /// Free-form note captured when an operator transitions a task. Nullable.
+  notes     String?
   createdAt DateTime           @default(now())
 
   @@index([assetId, createdAt(sort: Desc)])
   @@index([actorId])
+  @@index([taskId])
 }
 
 /// Admin-managed asset type. Replaces the former AssetType enum.
@@ -129,8 +164,9 @@ model AssetType {
   createdAt DateTime            @default(now())
   updatedAt DateTime            @updatedAt
 
-  assets    PhysicalAsset[]
-  fieldDefs AssetTypeFieldDef[]
+  assets        PhysicalAsset[]
+  fieldDefs     AssetTypeFieldDef[]
+  taskTemplates AssetTypeTaskTemplate[]
 
   @@index([order])
 }
@@ -152,4 +188,63 @@ model AssetTypeFieldDef {
 
   @@unique([assetTypeId, key])
   @@index([assetTypeId, order])
+}
+
+/// Admin-defined task model on an AssetType. Surfaced as a "suggested" task
+/// when an asset manager edits an asset of this type; they activate it (or
+/// add an ad-hoc one) to create an AssetTask on the asset.
+///
+/// For v1, `team` and `schedule` are free-text. Person-level assignment and a
+/// structured recurrence rule are explicit future work.
+model AssetTypeTaskTemplate {
+  id                  String          @id @default(uuid())
+  assetTypeId         String
+  assetType           AssetType       @relation(fields: [assetTypeId], references: [id], onDelete: Cascade)
+  name                String
+  description         String?
+  teamId              String?
+  team                Team?           @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  /// Structured recurrence — both null means a one-off (no schedule).
+  recurrenceInterval  Int?
+  recurrenceUnit      RecurrenceUnit?
+  order               Int             @default(0)
+
+  tasks               AssetTask[]
+
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@unique([assetTypeId, name])
+  @@index([assetTypeId, order])
+  @@index([teamId])
+}
+
+/// A task active on a specific PhysicalAsset, either activated from a template
+/// or ad-hoc. Soft-deleted via `active`. Status transitions are also written
+/// to AssetHistory as TASK_SCHEDULED/TASK_DONE/TASK_CANCELLED rows.
+model AssetTask {
+  id                  String                 @id @default(uuid())
+  assetId             String
+  asset               PhysicalAsset          @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  templateId          String?
+  template            AssetTypeTaskTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  name                String
+  description         String?
+  teamId              String?
+  team                Team?                  @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  recurrenceInterval  Int?
+  recurrenceUnit      RecurrenceUnit?
+  status              AssetTaskStatus        @default(SCHEDULED)
+  active              Boolean                @default(true)
+
+  history             AssetHistory[]
+
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  @@index([assetId, active])
+  @@index([templateId])
+  @@index([teamId])
+  @@index([status])
 }

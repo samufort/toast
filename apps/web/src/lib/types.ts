@@ -98,8 +98,98 @@ export const ASSET_HISTORY_ACTIONS = [
   'UPDATED',
   'DEACTIVATED',
   'REACTIVATED',
+  'TASK_SCHEDULED',
+  'TASK_DONE',
+  'TASK_CANCELLED',
 ] as const;
 export type AssetHistoryAction = (typeof ASSET_HISTORY_ACTIONS)[number];
+
+export const ASSET_TASK_STATUSES = ['SCHEDULED', 'DONE', 'CANCELLED'] as const;
+export type AssetTaskStatus = (typeof ASSET_TASK_STATUSES)[number];
+
+export const RECURRENCE_UNITS = ['DAY', 'WEEK', 'MONTH', 'YEAR'] as const;
+export type RecurrenceUnit = (typeof RECURRENCE_UNITS)[number];
+
+export type Team = {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TeamPayload = { name: string };
+export type TeamUpdatePayload = Partial<TeamPayload>;
+
+export type AssetTypeTaskTemplate = {
+  id: string;
+  assetTypeId: string;
+  name: string;
+  description: string | null;
+  teamId: string | null;
+  recurrenceInterval: number | null;
+  recurrenceUnit: RecurrenceUnit | null;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AssetTask = {
+  id: string;
+  assetId: string;
+  templateId: string | null;
+  name: string;
+  description: string | null;
+  teamId: string | null;
+  recurrenceInterval: number | null;
+  recurrenceUnit: RecurrenceUnit | null;
+  status: AssetTaskStatus;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type TaskTemplatePayload = {
+  name: string;
+  description?: string | null;
+  teamId?: string | null;
+  recurrenceInterval?: number | null;
+  recurrenceUnit?: RecurrenceUnit | null;
+  order?: number;
+};
+
+export type TaskTemplateUpdatePayload = Partial<TaskTemplatePayload>;
+
+export type AssetTaskPayload = {
+  templateId?: string;
+  name?: string;
+  description?: string | null;
+  teamId?: string | null;
+  recurrenceInterval?: number | null;
+  recurrenceUnit?: RecurrenceUnit | null;
+};
+
+export type AssetTaskUpdatePayload = {
+  name?: string;
+  description?: string | null;
+  teamId?: string | null;
+  recurrenceInterval?: number | null;
+  recurrenceUnit?: RecurrenceUnit | null;
+};
+
+export type AssetTaskTransitionPayload = {
+  status: AssetTaskStatus;
+  notes?: string | null;
+};
+
+export type AssetTaskHistoryEvent = {
+  id: string;
+  taskId: string;
+  assetId: string;
+  actor: AssetHistoryActor;
+  action: AssetHistoryAction;
+  notes: string | null;
+  createdAt: string;
+};
 
 export type AssetDiffValue = string | number | boolean | null;
 export type AssetDiff = Record<string, { from: AssetDiffValue; to: AssetDiffValue }>;
@@ -110,12 +200,21 @@ export type AssetHistoryActor = {
   displayName: string | null;
 } | null;
 
+export type AssetHistoryTaskRef = {
+  id: string;
+  name: string;
+  teamId: string | null;
+} | null;
+
 export type AssetHistoryEvent = {
   id: string;
   assetId: string;
   actor: AssetHistoryActor;
   action: AssetHistoryAction;
   changes: AssetDiff;
+  taskId: string | null;
+  task: AssetHistoryTaskRef;
+  notes: string | null;
   createdAt: string;
 };
 

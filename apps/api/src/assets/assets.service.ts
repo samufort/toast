@@ -113,6 +113,7 @@ export class AssetsService {
       orderBy: { createdAt: 'desc' },
       include: {
         actor: { select: { id: true, email: true, displayName: true } },
+        task: { select: { id: true, name: true, teamId: true } },
       },
     });
   }
