@@ -9,7 +9,10 @@ import {
   type ReactNode,
 } from 'react';
 import { MsalProvider, useMsal } from '@azure/msal-react';
-import { InteractionRequiredAuthError } from '@azure/msal-browser';
+import {
+  BrowserAuthError,
+  InteractionRequiredAuthError,
+} from '@azure/msal-browser';
 import { API_SCOPE, isMsalConfigured, msalInstance } from './msalConfig';
 import { ApiError, getMe, setAccessTokenGetter } from '../lib/api';
 import { hasPermission, type AuthUser, type Permission } from './permissions';
@@ -34,6 +37,19 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+/**
+ * MSAL's redirect promises never resolve on success — the page unloads instead.
+ * A rejection is therefore either a real failure, or `timed_out` meaning the
+ * browser was still on our page 30s after `window.location.assign()` (hung
+ * network, proxy or an extension blocking login.microsoftonline.com).
+ */
+function authErrorMessage(e: unknown): string {
+  if (e instanceof BrowserAuthError && e.errorCode === 'timed_out') {
+    return "La redirection vers Microsoft n’a pas abouti. Vérifiez votre connexion réseau, votre VPN ou les extensions de blocage, puis réessayez.";
+  }
+  return (e as Error).message;
+}
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
@@ -113,16 +129,23 @@ function InnerProvider({ children }: { children: ReactNode }) {
       // processed by handleRedirectPromise() in main.tsx on the way back.
       await instance.loginRedirect({ scopes: [API_SCOPE] });
     } catch (e) {
+      console.error('[MSAL] loginRedirect failed', e);
       signingInRef.current = false;
       setStatus('error');
-      setError((e as Error).message);
+      setError(authErrorMessage(e));
     }
   }, [instance]);
 
   const signOut = useCallback(async () => {
     setUser(null);
     setStatus('unauthenticated');
-    await instance.logoutRedirect();
+    try {
+      await instance.logoutRedirect();
+    } catch (e) {
+      // Same navigate-and-wait mechanism as loginRedirect: don't let a
+      // `timed_out` surface as an unhandled rejection.
+      console.error('[MSAL] logoutRedirect failed', e);
+    }
   }, [instance]);
 
   const value = useMemo<AuthContextValue>(

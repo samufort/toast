@@ -66,6 +66,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <p className="auth-screen__lead">{error ?? 'Erreur inconnue.'}</p>
           <button
             type="button"
+            className="btn btn--primary auth-screen__cta"
+            onClick={() => void signIn()}
+          >
+            Réessayer
+          </button>
+          <button
+            type="button"
             className="btn btn--ghost"
             onClick={() => void signOut()}
           >
