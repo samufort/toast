@@ -1,11 +1,14 @@
 import {
-  Navigate,
   RouterProvider,
   createBrowserRouter,
 } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { AssetsListPage } from './pages/AssetsListPage';
 import { AssetFormPage } from './pages/AssetFormPage';
+import { TasksPage } from './pages/TasksPage';
+import { SoftwareListPage } from './pages/SoftwareListPage';
+import { SoftwareFormPage } from './pages/SoftwareFormPage';
+import { DashboardPage } from './pages/DashboardPage';
 import { AdminAssetTypesPage } from './pages/AdminAssetTypesPage';
 import { AdminAssetTypeDetailPage } from './pages/AdminAssetTypeDetailPage';
 import { AdminTeamsPage } from './pages/AdminTeamsPage';
@@ -15,18 +18,53 @@ import { AuthGate } from './auth/AuthGate';
 import { AuthProvider } from './auth/AuthProvider';
 import { AssetTypesProvider } from './lib/asset-types-context';
 import { TeamsProvider } from './lib/teams-context';
+import { AssigneesProvider } from './lib/assignees-context';
+import { ToastProvider } from './lib/toast-context';
+import { ConfirmProvider } from './lib/confirm-context';
 
 const router = createBrowserRouter([
   {
     path: '/',
     element: <AppShell />,
     children: [
-      { index: true, element: <Navigate to="/assets" replace /> },
+      { index: true, element: <DashboardPage /> },
       {
         path: 'assets',
         element: (
           <RequirePermission permission="PHYSICAL_ASSET_READ">
             <AssetsListPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'software',
+        element: (
+          <RequirePermission permission="SOFTWARE_ASSET_READ">
+            <SoftwareListPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'software/new',
+        element: (
+          <RequirePermission permission="SOFTWARE_ASSET_MANAGE">
+            <SoftwareFormPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'software/:id/edit',
+        element: (
+          <RequirePermission permission="SOFTWARE_ASSET_READ">
+            <SoftwareFormPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'tasks',
+        element: (
+          <RequirePermission permission="TASK_READ_OWN">
+            <TasksPage />
           </RequirePermission>
         ),
       },
@@ -41,7 +79,7 @@ const router = createBrowserRouter([
       {
         path: 'assets/:id/edit',
         element: (
-          <RequirePermission permission="PHYSICAL_ASSET_MANAGE">
+          <RequirePermission permission="PHYSICAL_ASSET_READ">
             <AssetFormPage />
           </RequirePermission>
         ),
@@ -88,7 +126,13 @@ export function App() {
       <AuthGate>
         <AssetTypesProvider>
           <TeamsProvider>
-            <RouterProvider router={router} />
+            <AssigneesProvider>
+              <ToastProvider>
+                <ConfirmProvider>
+                  <RouterProvider router={router} />
+                </ConfirmProvider>
+              </ToastProvider>
+            </AssigneesProvider>
           </TeamsProvider>
         </AssetTypesProvider>
       </AuthGate>

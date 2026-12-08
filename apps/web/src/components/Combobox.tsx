@@ -21,6 +21,8 @@ type ComboboxProps<T extends string> = {
   required?: boolean;
   disabled?: boolean;
   emptyText?: string;
+  /** Forwarded to the text input so a <Field> label can point at it. */
+  id?: string;
 };
 
 export function Combobox<T extends string>({
@@ -31,6 +33,7 @@ export function Combobox<T extends string>({
   required,
   disabled,
   emptyText = 'Aucun résultat',
+  id: inputId,
 }: ComboboxProps<T>) {
   const id = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -120,6 +123,7 @@ export function Combobox<T extends string>({
   return (
     <div className="combo" ref={wrapRef}>
       <input
+        id={inputId}
         ref={inputRef}
         type="text"
         className="input combo__input"
@@ -190,3 +194,6 @@ export function Combobox<T extends string>({
     </div>
   );
 }
+
+/** Lets <Field> wire its label to the inner input. */
+Combobox.acceptsFieldId = true;

@@ -14,6 +14,7 @@ import {
   Sector,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { OWNER_TYPE_LABEL, SECTOR_LABEL } from './csv-labels';
 import type { AuthUser } from '../auth/permissions';
 import { CreateAssetDto } from './dto/create-asset.dto';
 import { ListAssetsDto } from './dto/list-assets.dto';
@@ -65,7 +66,7 @@ const DIFF_FIELDS = [
 export class AssetsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(filters: ListAssetsDto) {
+  private buildWhere(filters: ListAssetsDto): Prisma.PhysicalAssetWhereInput {
     const where: Prisma.PhysicalAssetWhereInput = {};
     if (filters.typeId) where.typeId = filters.typeId;
     if (filters.active !== undefined) where.active = filters.active;
@@ -82,6 +83,103 @@ export class AssetsService {
         { ownerEmployee: { contains: s, mode: 'insensitive' } },
       ];
     }
+    return where;
+  }
+
+  /**
+   * CSV of every asset matching the list filters (no pagination). Tuned for
+   * Excel in fr-CA: UTF-8 BOM, `;` delimiter, decimal comma, ISO dates.
+   * Custom fields become one column per field def, prefixed with the type
+   * label, so mixed-type exports stay rectangular.
+   */
+  async exportCsv(filters: ListAssetsDto): Promise<string> {
+    const where = this.buildWhere(filters);
+    const [assets, types] = await Promise.all([
+      this.prisma.physicalAsset.findMany({
+        where,
+        orderBy: [{ active: 'desc' }, { identifier: 'asc' }],
+      }),
+      this.prisma.assetType.findMany({
+        include: { fieldDefs: { orderBy: { order: 'asc' } } },
+        orderBy: { order: 'asc' },
+      }),
+    ]);
+
+    const typeById = new Map(types.map((t) => [t.id, t]));
+    const usedTypeIds = new Set(assets.map((a) => a.typeId));
+    const customCols = types
+      .filter((t) => usedTypeIds.has(t.id))
+      .flatMap((t) =>
+        t.fieldDefs.map((d) => ({
+          typeId: t.id,
+          key: d.key,
+          header: `${t.label} — ${d.label}`,
+          kind: d.kind,
+          options: (d.options as { value: string; label: string }[] | null) ?? [],
+        })),
+      );
+
+    const header = [
+      'Identifiant',
+      'Type',
+      'Marque',
+      'Modèle',
+      'Numéro de série',
+      'Étiquette',
+      'Date d’achat',
+      'Fournisseur',
+      'Prix (CAD)',
+      'Type de propriétaire',
+      'Propriétaire',
+      'Fin de garantie',
+      'Facture Prextra',
+      'Actif',
+      'Créé le',
+      ...customCols.map((c) => c.header),
+    ];
+
+    const rows = assets.map((a) => {
+      const cf = (a.customFields as Record<string, unknown> | null) ?? {};
+      const owner =
+        a.ownerType === 'SECTOR'
+          ? a.ownerSector
+            ? SECTOR_LABEL[a.ownerSector]
+            : ''
+          : a.ownerEmployee ?? '';
+      return [
+        a.identifier,
+        typeById.get(a.typeId)?.label ?? a.typeId,
+        a.brand,
+        a.model,
+        a.serialNumber ?? '',
+        a.label ?? '',
+        isoDate(a.purchaseDate),
+        a.supplier,
+        (a.priceCents / 100).toFixed(2).replace('.', ','),
+        OWNER_TYPE_LABEL[a.ownerType],
+        owner,
+        isoDate(a.warrantyEndDate),
+        a.prextraInvoice ?? '',
+        a.active ? 'Oui' : 'Non',
+        isoDate(a.createdAt),
+        ...customCols.map((c) => {
+          if (c.typeId !== a.typeId) return '';
+          const v = cf[c.key];
+          if (v === null || v === undefined) return '';
+          if (c.kind === 'BOOLEAN') return v ? 'Oui' : 'Non';
+          if (c.kind === 'SELECT') return c.options.find((o) => o.value === v)?.label ?? String(v);
+          if (c.kind === 'NUMBER' && typeof v === 'number') return String(v).replace('.', ',');
+          return String(v);
+        }),
+      ];
+    });
+
+    const BOM = '\ufeff';
+    return BOM + [header, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n';
+  }
+
+  async list(filters: ListAssetsDto) {
+    const where = this.buildWhere(filters);
 
     const page = filters.page ?? 1;
     const pageSize = filters.pageSize ?? 25;
@@ -102,7 +200,7 @@ export class AssetsService {
 
   async get(id: string): Promise<PhysicalAsset> {
     const asset = await this.prisma.physicalAsset.findUnique({ where: { id } });
-    if (!asset) throw new NotFoundException(`Asset ${id} not found`);
+    if (!asset) throw new NotFoundException(`Actif ${id} introuvable.`);
     return asset;
   }
 
@@ -301,12 +399,12 @@ export class AssetsService {
   ): void {
     if (ownerType === OwnerType.EMPLOYEE && !ownerEmployee) {
       throw new BadRequestException(
-        'ownerEmployee is required when ownerType=EMPLOYEE',
+        'Le nom de l’employé est requis lorsque le propriétaire est un employé.',
       );
     }
     if (ownerType === OwnerType.SECTOR && !ownerSector) {
       throw new BadRequestException(
-        'ownerSector is required when ownerType=SECTOR',
+        'Le secteur est requis lorsque le propriétaire est un secteur.',
       );
     }
   }
@@ -317,7 +415,7 @@ export class AssetsService {
       e.code === 'P2002'
     ) {
       throw new ConflictException(
-        `Identifier "${identifier}" already exists`,
+        `L’identifiant « ${identifier} » existe déjà.`,
       );
     }
     throw e as Error;
@@ -403,4 +501,14 @@ function computeDiff(
   }
 
   return out;
+}
+
+function isoDate(d: Date | null): string {
+  return d ? d.toISOString().slice(0, 10) : '';
+}
+
+/** Quote when needed; double embedded quotes. */
+function csvCell(v: string): string {
+  if (/[;"\r\n]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
+  return v;
 }

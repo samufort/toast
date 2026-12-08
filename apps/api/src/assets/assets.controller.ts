@@ -9,7 +9,9 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { Permission } from '@prisma/client';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/permissions';
@@ -27,6 +29,18 @@ export class AssetsController {
   @RequirePermission(Permission.PHYSICAL_ASSET_READ)
   list(@Query() query: ListAssetsDto) {
     return this.assets.list(query);
+  }
+
+  /** Declared before `:id` so Express doesn't try to parse "export.csv" as a UUID. */
+  @Get('export.csv')
+  @RequirePermission(Permission.PHYSICAL_ASSET_READ)
+  async exportCsv(@Query() query: ListAssetsDto, @Res() res: Response) {
+    const csv = await this.assets.exportCsv(query);
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="actifs-${stamp}.csv"`);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(csv);
   }
 
   @Get(':id')

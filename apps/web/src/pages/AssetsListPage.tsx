@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  exportAssetsCsv,
   deactivateAsset,
   listAssets,
   reactivateAsset,
@@ -23,6 +24,9 @@ import { Badge } from '../components/Badge';
 import { Combobox } from '../components/Combobox';
 import { useAuth } from '../auth/AuthProvider';
 import { useAssetTypes } from '../lib/asset-types-context';
+import { useToast } from '../lib/toast-context';
+import { useDebouncedValue, usePageTitle } from '../lib/hooks';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 const PAGE_SIZE = 25;
 
@@ -30,11 +34,21 @@ export function AssetsListPage() {
   const { hasPermission } = useAuth();
   const { types, byId: typeById } = useAssetTypes();
   const canManage = hasPermission('PHYSICAL_ASSET_MANAGE');
-  const [filters, setFilters] = useState<ListFilters>({
+  const toast = useToast();
+  const navigate = useNavigate();
+  usePageTitle('Actifs physiques');
+  const [searchInput, setSearchInput] = useState('');
+  const debouncedSearch = useDebouncedValue(searchInput);
+  const [params] = useSearchParams();
+  // Deep links from the dashboard (/assets?typeId=… or ?ownerType=SECTOR&sector=…) pre-fill the filters.
+  const [filters, setFilters] = useState<ListFilters>(() => ({
     page: 1,
     pageSize: PAGE_SIZE,
     active: true,
-  });
+    typeId: params.get('typeId') ?? undefined,
+    ownerType: (params.get('ownerType') as OwnerType | null) ?? undefined,
+    sector: (params.get('sector') as Sector | null) ?? undefined,
+  }));
   const [data, setData] = useState<ListResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +72,13 @@ export function AssetsListPage() {
     void refresh();
   }, [refresh]);
 
+  // Search is applied once typing pauses (300 ms) to avoid a request per keystroke.
+  useEffect(() => {
+    setFilters((f) =>
+      (f.search ?? '') === debouncedSearch ? f : { ...f, search: debouncedSearch || undefined, page: 1 },
+    );
+  }, [debouncedSearch]);
+
   const update = (patch: Partial<ListFilters>) =>
     setFilters((f) => ({ ...f, ...patch, page: 1 }));
 
@@ -65,6 +86,7 @@ export function AssetsListPage() {
     setBusyId(id);
     try {
       await deactivateAsset(id);
+      toast.success('Actif désactivé.');
       await refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -77,11 +99,25 @@ export function AssetsListPage() {
     setBusyId(id);
     try {
       await reactivateAsset(id);
+      toast.success('Actif réactivé.');
       await refresh();
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const [exporting, setExporting] = useState(false);
+  const onExport = async () => {
+    setExporting(true);
+    setError(null);
+    try {
+      await exportAssetsCsv(filters);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -96,13 +132,22 @@ export function AssetsListPage() {
           <h1>Actifs physiques</h1>
           <p>Inventaire de l’équipement IT — {total} {total === 1 ? 'élément' : 'éléments'}</p>
         </div>
-        {canManage && (
-          <div className="page-header__actions">
+        <div className="page-header__actions">
+          <button
+            type="button"
+            className="btn btn--secondary"
+            disabled={exporting || total === 0}
+            onClick={() => void onExport()}
+            title="Exporte les actifs correspondant aux filtres actuels (CSV pour Excel)"
+          >
+            {exporting ? 'Export…' : 'Exporter CSV'}
+          </button>
+          {canManage && (
             <Link to="/assets/new" className="btn btn--primary">
               + Nouvel actif
             </Link>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {error && <div className="banner banner--error">{error}</div>}
@@ -112,8 +157,9 @@ export function AssetsListPage() {
           <input
             className="input"
             placeholder="Rechercher par identifiant, marque, modèle, série…"
-            value={filters.search ?? ''}
-            onChange={(e) => update({ search: e.target.value || undefined })}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            aria-label="Rechercher un actif"
           />
           <Combobox<string>
             value={filters.typeId ?? ''}
@@ -172,7 +218,7 @@ export function AssetsListPage() {
               <p>Ajustez les filtres ou créez un nouvel actif.</p>
             </div>
           ) : (
-            <table className="table">
+            <table className="table table--clickable">
               <thead>
                 <tr>
                   <th>Identifiant</th>
@@ -187,7 +233,12 @@ export function AssetsListPage() {
               </thead>
               <tbody>
                 {data.items.map((a) => (
-                  <tr key={a.id} className={a.active ? '' : 'is-inactive'}>
+                  <tr
+                    key={a.id}
+                    className={a.active ? '' : 'is-inactive'}
+                    onClick={() => navigate(`/assets/${a.id}/edit`)}
+                    title={canManage ? 'Ouvrir la fiche' : 'Consulter la fiche'}
+                  >
                     <td className="table__id">{a.identifier}</td>
                     <td>
                       <Badge tone="type">
@@ -211,13 +262,13 @@ export function AssetsListPage() {
                         <Badge tone="neutral">Inactif</Badge>
                       )}
                     </td>
-                    <td>
-                      {canManage && (
-                        <div className="table__actions">
-                          <Link to={`/assets/${a.id}/edit`} className="btn btn--ghost btn--sm">
-                            Modifier
-                          </Link>
-                          {a.active ? (
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div className="table__actions">
+                        <Link to={`/assets/${a.id}/edit`} className="btn btn--ghost btn--sm">
+                          {canManage ? 'Modifier' : 'Consulter'}
+                        </Link>
+                        {canManage && (
+                          a.active ? (
                             <button
                               type="button"
                               className="btn btn--danger btn--sm"
@@ -235,9 +286,9 @@ export function AssetsListPage() {
                             >
                               Réactiver
                             </button>
-                          )}
-                        </div>
-                      )}
+                          )
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsDateString,
   IsEnum,
   IsInt,
   IsOptional,
@@ -36,4 +37,12 @@ export class UpdateAssetTaskDto {
   @IsOptional()
   @IsEnum(RecurrenceUnit)
   recurrenceUnit?: RecurrenceUnit | null;
+
+  /**
+   * ISO calendar date (YYYY-MM-DD). Null clears the deadline. When omitted on
+   * create for a recurring task, defaults to today + one recurrence period.
+   */
+  @IsOptional()
+  @IsDateString()
+  dueDate?: string | null;
 }

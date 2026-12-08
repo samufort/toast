@@ -29,7 +29,14 @@ type Props = {
   refreshKey?: number;
 };
 
-const TASK_ACTIONS = new Set(['TASK_SCHEDULED', 'TASK_DONE', 'TASK_CANCELLED']);
+const TASK_ACTIONS = new Set([
+  'TASK_SCHEDULED',
+  'TASK_DONE',
+  'TASK_CANCELLED',
+  'TASK_ASSIGNED',
+  'TASK_NOTE_ADDED',
+  'TASK_NOTE_REMOVED',
+]);
 
 export function AssetHistoryPanel({
   assetId,
@@ -94,8 +101,9 @@ export function AssetHistoryPanel({
                 </div>
               )}
 
-              {event.action === 'UPDATED' &&
-                Object.keys(event.changes).length > 0 && (
+              {event.notes && <div className="timeline__notes">« {event.notes} »</div>}
+
+              {Object.keys(event.changes ?? {}).length > 0 && (
                   <ul className="timeline__diff">
                     {Object.entries(event.changes).map(([field, { from, to }]) => (
                       <li key={field}>

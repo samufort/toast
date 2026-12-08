@@ -12,3 +12,4 @@ coverage/
 .turbo/
 .nest/
 apps/api/prisma/generated/
+apps/api/uploads/

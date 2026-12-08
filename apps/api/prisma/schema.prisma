@@ -39,6 +39,55 @@ enum Permission {
   PHYSICAL_ASSET_READ
   PHYSICAL_ASSET_MANAGE
   ASSET_TYPE_MANAGE
+  /// See and transition the tasks assigned to me.
+  TASK_READ_OWN
+  /// See every task across assets.
+  TASK_READ_ALL
+  /// Assign tasks to people/teams and transition any task.
+  TASK_ASSIGN
+  /// Create, edit and remove tasks on assets.
+  TASK_MANAGE
+  SOFTWARE_ASSET_READ
+  SOFTWARE_ASSET_MANAGE
+}
+
+enum SoftwareCategory {
+  OPERATING_SYSTEM
+  OFFICE_SUITE
+  CAD_ENGINEERING
+  ERP_BUSINESS
+  SECURITY
+  BACKUP_INFRASTRUCTURE
+  COMMUNICATION
+  DEVELOPMENT
+  UTILITY
+  OTHER
+}
+
+enum LicenseType {
+  PERPETUAL
+  SUBSCRIPTION
+  OEM
+  FREE
+  TRIAL
+}
+
+enum BillingPeriod {
+  ONE_TIME
+  MONTHLY
+  YEARLY
+}
+
+enum SoftwareHistoryAction {
+  CREATED
+  UPDATED
+  DEACTIVATED
+  REACTIVATED
+  INSTALLATION_ADDED
+  INSTALLATION_REMOVED
+  ATTACHMENT_ADDED
+  ATTACHMENT_REMOVED
+  RENEWED
 }
 
 enum AssetTaskStatus {
@@ -79,6 +128,11 @@ model User {
 
   createdAssets    PhysicalAsset[] @relation("PhysicalAssetCreator")
   assetHistory     AssetHistory[]  @relation("AssetHistoryActor")
+  assignedTasks    AssetTask[]     @relation("AssetTaskAssignee")
+  uploads          AssetAttachment[] @relation("AssetAttachmentUploader")
+  taskNotes        TaskNote[]      @relation("TaskNoteAuthor")
+  createdSoftware  SoftwareAsset[] @relation("SoftwareAssetCreator")
+  softwareHistory  SoftwareAssetHistory[] @relation("SoftwareHistoryActor")
 
   @@index([isAdmin])
 }
@@ -111,6 +165,8 @@ model PhysicalAsset {
 
   history         AssetHistory[]
   tasks           AssetTask[]
+  attachments     AssetAttachment[]
+  softwareInstallations SoftwareInstallation[]
 
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
@@ -130,6 +186,11 @@ enum AssetHistoryAction {
   TASK_SCHEDULED
   TASK_DONE
   TASK_CANCELLED
+  TASK_ASSIGNED
+  ATTACHMENT_ADDED
+  ATTACHMENT_REMOVED
+  TASK_NOTE_ADDED
+  TASK_NOTE_REMOVED
 }
 
 model AssetHistory {
@@ -233,12 +294,22 @@ model AssetTask {
   description         String?
   teamId              String?
   team                Team?                  @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  /// Person accountable for this task. Independent from `teamId` (a team can
+  /// own the task while one member is assigned). Null = unassigned.
+  assigneeId          String?
+  assignee            User?                  @relation("AssetTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   recurrenceInterval  Int?
   recurrenceUnit      RecurrenceUnit?
+  /// Next (or only) due date. Null = no deadline. For recurring tasks the
+  /// service advances it on every DONE transition (completion date + recurrence).
+  dueDate             DateTime?              @db.Date
+  /// Timestamp of the most recent DONE transition, kept across re-arms.
+  lastDoneAt          DateTime?
   status              AssetTaskStatus        @default(SCHEDULED)
   active              Boolean                @default(true)
 
   history             AssetHistory[]
+  notes               TaskNote[]
 
   createdAt           DateTime               @default(now())
   updatedAt           DateTime               @updatedAt
@@ -246,5 +317,157 @@ model AssetTask {
   @@index([assetId, active])
   @@index([templateId])
   @@index([teamId])
+  @@index([assigneeId])
   @@index([status])
+  @@index([active, status, dueDate])
+}
+
+/// A file attached to a PhysicalAsset (invoice, photo, manual…). The bytes
+/// live on local disk under UPLOADS_DIR at `storageKey`; this row is the
+/// metadata. Hard-deleted (the file goes with it) — the audit trail lives in
+/// AssetHistory as ATTACHMENT_ADDED / ATTACHMENT_REMOVED rows.
+model AssetAttachment {
+  id           String        @id @default(uuid())
+  /// Exactly one of `assetId` / `softwareAssetId` is set (enforced by the service).
+  assetId      String?
+  asset        PhysicalAsset? @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  softwareAssetId String?
+  softwareAsset   SoftwareAsset? @relation(fields: [softwareAssetId], references: [id], onDelete: Cascade)
+  /// Original file name as uploaded, shown in the UI and used on download.
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  /// Path relative to UPLOADS_DIR, e.g. `<assetId>/<uuid>.pdf`.
+  storageKey   String        @unique
+  uploadedById String?
+  uploadedBy   User?         @relation("AssetAttachmentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
+
+  @@index([assetId, createdAt(sort: Desc)])
+  @@index([softwareAssetId, createdAt(sort: Desc)])
+  @@index([uploadedById])
+}
+
+/// Field note left while executing a task: free text and/or media captured on
+/// the spot (photos, voice memos, files). Independent from the status
+/// transitions — a technician can log several notes before marking a task done.
+model TaskNote {
+  id          String               @id @default(uuid())
+  taskId      String
+  task        AssetTask            @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId    String?
+  author      User?                @relation("TaskNoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  body        String?
+  attachments TaskNoteAttachment[]
+  createdAt   DateTime             @default(now())
+
+  @@index([taskId, createdAt(sort: Desc)])
+  @@index([authorId])
+}
+
+/// Media on a TaskNote. Same storage scheme as AssetAttachment
+/// (`UPLOADS_DIR/tasks/<taskId>/<uuid>.<ext>`); kind is derived from mimeType
+/// on the client (image/* → photo, audio/* → voice memo, else file).
+model TaskNoteAttachment {
+  id         String   @id @default(uuid())
+  noteId     String
+  note       TaskNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  fileName   String
+  mimeType   String
+  sizeBytes  Int
+  storageKey String   @unique
+  createdAt  DateTime @default(now())
+
+  @@index([noteId])
+}
+
+/// A software license / subscription / entitlement. One row per contract, so
+/// the same product bought twice (two seat packs) is two rows. `seats` null =
+/// unlimited / site licence. Seats in use are derived from installations.
+model SoftwareAsset {
+  id             String           @id @default(uuid())
+  name           String
+  publisher      String
+  version        String?
+  category       SoftwareCategory
+  licenseType    LicenseType
+  seats          Int?
+  licenseKey     String?
+  purchaseDate   DateTime?        @db.Date
+  /// Renewal or end-of-support date; drives the "expire bientôt" warnings.
+  expiryDate     DateTime?        @db.Date
+  /// Contract term: how often the licence renews (e.g. every 1 YEAR, every 3 YEAR).
+  /// Independent from billingPeriod (a 3-year term can be billed yearly). Both null = no term.
+  renewalInterval Int?
+  renewalUnit     RecurrenceUnit?
+  /// True when the vendor renews by itself at expiry; the UI then shows the date
+  /// as informational instead of alarming, and "Marquer renouvelée" is unnecessary.
+  autoRenew      Boolean          @default(false)
+  priceCents     Int              @default(0)
+  billingPeriod  BillingPeriod    @default(ONE_TIME)
+  supplier       String?
+  prextraInvoice String?
+  ownerType      OwnerType?
+  ownerEmployee  String?
+  ownerSector    Sector?
+  notes          String?
+  active         Boolean          @default(true)
+
+  createdById    String?
+  createdBy      User?            @relation("SoftwareAssetCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  installations  SoftwareInstallation[]
+  history        SoftwareAssetHistory[]
+  attachments    AssetAttachment[]
+
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([active])
+  @@index([category])
+  @@index([licenseType])
+  @@index([expiryDate])
+  @@index([name])
+}
+
+/// A seat of a software asset attributed to a person and/or a device. Cloud
+/// subscriptions (M365, Autodesk…) are per person; OS and device-bound licences
+/// are per device; at least one of the two is set. The table name predates the
+/// person dimension — read "installation" as "attribution de poste".
+model SoftwareInstallation {
+  id              String         @id @default(uuid())
+  softwareAssetId String
+  softwareAsset   SoftwareAsset  @relation(fields: [softwareAssetId], references: [id], onDelete: Cascade)
+  /// Free text, like PhysicalAsset.ownerEmployee — becomes a FK with the Employee model.
+  assigneeName    String?
+  physicalAssetId String?
+  physicalAsset   PhysicalAsset? @relation(fields: [physicalAssetId], references: [id], onDelete: Cascade)
+  installedAt     DateTime?      @db.Date
+  /// Seat-specific commercial details, for licences bought seat by seat over time.
+  /// Null = inherits the licence-level value. `priceCents` is additive to the
+  /// licence price, per the licence's billingPeriod.
+  purchaseDate    DateTime?      @db.Date
+  priceCents      Int?
+  licenseKey      String?
+  notes           String?
+  createdAt       DateTime       @default(now())
+
+  @@unique([softwareAssetId, physicalAssetId])
+  @@index([physicalAssetId])
+  @@index([softwareAssetId, assigneeName])
+}
+
+/// Audit trail for SoftwareAsset — same shape and rules as AssetHistory.
+model SoftwareAssetHistory {
+  id              String                @id @default(uuid())
+  softwareAssetId String
+  softwareAsset   SoftwareAsset         @relation(fields: [softwareAssetId], references: [id], onDelete: Cascade)
+  actorId         String?
+  actor           User?                 @relation("SoftwareHistoryActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action          SoftwareHistoryAction
+  changes         Json
+  createdAt       DateTime              @default(now())
+
+  @@index([softwareAssetId, createdAt(sort: Desc)])
+  @@index([actorId])
 }

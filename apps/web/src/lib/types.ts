@@ -101,6 +101,11 @@ export const ASSET_HISTORY_ACTIONS = [
   'TASK_SCHEDULED',
   'TASK_DONE',
   'TASK_CANCELLED',
+  'TASK_ASSIGNED',
+  'ATTACHMENT_ADDED',
+  'ATTACHMENT_REMOVED',
+  'TASK_NOTE_ADDED',
+  'TASK_NOTE_REMOVED',
 ] as const;
 export type AssetHistoryAction = (typeof ASSET_HISTORY_ACTIONS)[number];
 
@@ -133,6 +138,13 @@ export type AssetTypeTaskTemplate = {
   updatedAt: string;
 };
 
+/** Slice of a User that task endpoints embed as `assignee`. */
+export type Assignee = {
+  id: string;
+  email: string;
+  displayName: string | null;
+};
+
 export type AssetTask = {
   id: string;
   assetId: string;
@@ -140,12 +152,71 @@ export type AssetTask = {
   name: string;
   description: string | null;
   teamId: string | null;
+  assigneeId: string | null;
+  assignee: Assignee | null;
   recurrenceInterval: number | null;
   recurrenceUnit: RecurrenceUnit | null;
+  /** ISO calendar date (YYYY-MM-DD) or null when the task has no deadline. */
+  dueDate: string | null;
+  /** ISO timestamp of the last DONE transition, or null. */
+  lastDoneAt: string | null;
   status: AssetTaskStatus;
   active: boolean;
+  /** Present on every task read; number of execution notes. */
+  _count?: { notes: number };
   createdAt: string;
   updatedAt: string;
+};
+
+export type TaskNoteAttachment = {
+  id: string;
+  noteId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+};
+
+export type TaskNote = {
+  id: string;
+  taskId: string;
+  authorId: string | null;
+  author: Assignee | null;
+  body: string | null;
+  attachments: TaskNoteAttachment[];
+  createdAt: string;
+};
+
+/** Row of the cross-asset task list — the task plus a slice of its asset. */
+export type TaskListItem = AssetTask & {
+  asset: {
+    id: string;
+    identifier: string;
+    typeId: string;
+    brand: string;
+    model: string;
+  };
+};
+
+export type TaskListFilters = {
+  status?: AssetTaskStatus;
+  teamId?: string;
+  typeId?: string;
+  assigneeId?: string;
+  mine?: boolean;
+  overdue?: boolean;
+  dueAfter?: string;
+  dueBefore?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export type TaskListResult = {
+  items: TaskListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
 };
 
 export type TaskTemplatePayload = {
@@ -164,8 +235,10 @@ export type AssetTaskPayload = {
   name?: string;
   description?: string | null;
   teamId?: string | null;
+  assigneeId?: string | null;
   recurrenceInterval?: number | null;
   recurrenceUnit?: RecurrenceUnit | null;
+  dueDate?: string | null;
 };
 
 export type AssetTaskUpdatePayload = {
@@ -174,11 +247,13 @@ export type AssetTaskUpdatePayload = {
   teamId?: string | null;
   recurrenceInterval?: number | null;
   recurrenceUnit?: RecurrenceUnit | null;
+  dueDate?: string | null;
 };
 
 export type AssetTaskTransitionPayload = {
   status: AssetTaskStatus;
   notes?: string | null;
+  dueDate?: string | null;
 };
 
 export type AssetTaskHistoryEvent = {
@@ -187,6 +262,7 @@ export type AssetTaskHistoryEvent = {
   assetId: string;
   actor: AssetHistoryActor;
   action: AssetHistoryAction;
+  changes: AssetDiff;
   notes: string | null;
   createdAt: string;
 };
@@ -236,3 +312,245 @@ export type FieldDefPayload = {
 };
 
 export type FieldDefUpdatePayload = Partial<Omit<FieldDefPayload, 'assetTypeId' | 'key'>>;
+
+export type AssetAttachment = {
+  id: string;
+  assetId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  storageKey: string;
+  uploadedById: string | null;
+  uploadedBy: Assignee | null;
+  createdAt: string;
+};
+
+// ---------- Software assets ----------
+
+export const SOFTWARE_CATEGORIES = [
+  'OPERATING_SYSTEM',
+  'OFFICE_SUITE',
+  'CAD_ENGINEERING',
+  'ERP_BUSINESS',
+  'SECURITY',
+  'BACKUP_INFRASTRUCTURE',
+  'COMMUNICATION',
+  'DEVELOPMENT',
+  'UTILITY',
+  'OTHER',
+] as const;
+export type SoftwareCategory = (typeof SOFTWARE_CATEGORIES)[number];
+
+export const LICENSE_TYPES = ['PERPETUAL', 'SUBSCRIPTION', 'OEM', 'FREE', 'TRIAL'] as const;
+export type LicenseType = (typeof LICENSE_TYPES)[number];
+
+export const BILLING_PERIODS = ['ONE_TIME', 'MONTHLY', 'YEARLY'] as const;
+export type BillingPeriod = (typeof BILLING_PERIODS)[number];
+
+export const SOFTWARE_HISTORY_ACTIONS = [
+  'CREATED',
+  'UPDATED',
+  'DEACTIVATED',
+  'REACTIVATED',
+  'INSTALLATION_ADDED',
+  'INSTALLATION_REMOVED',
+  'ATTACHMENT_ADDED',
+  'ATTACHMENT_REMOVED',
+  'RENEWED',
+] as const;
+export type SoftwareHistoryAction = (typeof SOFTWARE_HISTORY_ACTIONS)[number];
+
+export type SoftwareAsset = {
+  id: string;
+  name: string;
+  publisher: string;
+  version: string | null;
+  category: SoftwareCategory;
+  licenseType: LicenseType;
+  /** Null = unlimited / site licence. */
+  seats: number | null;
+  licenseKey: string | null;
+  purchaseDate: string | null;
+  expiryDate: string | null;
+  /** Contract term; both null = no term. */
+  renewalInterval: number | null;
+  renewalUnit: RecurrenceUnit | null;
+  autoRenew: boolean;
+  priceCents: number;
+  billingPeriod: BillingPeriod;
+  supplier: string | null;
+  prextraInvoice: string | null;
+  ownerType: OwnerType | null;
+  ownerEmployee: string | null;
+  ownerSector: Sector | null;
+  notes: string | null;
+  active: boolean;
+  /** Seats in use = attributions (people and/or devices). */
+  _count: { installations: number };
+  /** Sum of seat-level prices (additive to priceCents, per billingPeriod). */
+  seatCostCents: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SoftwarePayload = {
+  name: string;
+  publisher: string;
+  version?: string | null;
+  category: SoftwareCategory;
+  licenseType: LicenseType;
+  seats?: number | null;
+  licenseKey?: string | null;
+  purchaseDate?: string | null;
+  expiryDate?: string | null;
+  renewalInterval?: number | null;
+  renewalUnit?: RecurrenceUnit | null;
+  autoRenew?: boolean;
+  priceCents?: number;
+  billingPeriod?: BillingPeriod;
+  supplier?: string | null;
+  prextraInvoice?: string | null;
+  ownerType?: OwnerType | null;
+  ownerEmployee?: string | null;
+  ownerSector?: Sector | null;
+  notes?: string | null;
+};
+
+export type SoftwareListFilters = {
+  category?: SoftwareCategory;
+  licenseType?: LicenseType;
+  active?: boolean;
+  expired?: boolean;
+  expiringWithinDays?: number;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export type SoftwareListResult = {
+  items: SoftwareAsset[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+/** A seat attribution: a person and/or a device. */
+export type SoftwareInstallation = {
+  id: string;
+  softwareAssetId: string;
+  assigneeName: string | null;
+  physicalAssetId: string | null;
+  installedAt: string | null;
+  /** Seat-specific details; null = inherits from the licence. */
+  purchaseDate: string | null;
+  priceCents: number | null;
+  licenseKey: string | null;
+  notes: string | null;
+  createdAt: string;
+  physicalAsset: {
+    id: string;
+    identifier: string;
+    typeId: string;
+    brand: string;
+    model: string;
+    active: boolean;
+  } | null;
+};
+
+export type InstallationPayload = {
+  assigneeName?: string | null;
+  physicalAssetId?: string | null;
+  installedAt?: string | null;
+  purchaseDate?: string | null;
+  priceCents?: number | null;
+  licenseKey?: string | null;
+  notes?: string | null;
+};
+
+export type InstallationUpdatePayload = Omit<InstallationPayload, 'physicalAssetId'>;
+
+/** Installation seen from the device side (physical asset "Logiciels" tab). */
+export type DeviceSoftware = {
+  id: string;
+  softwareAssetId: string;
+  physicalAssetId: string | null;
+  assigneeName: string | null;
+  installedAt: string | null;
+  notes: string | null;
+  softwareAsset: {
+    id: string;
+    name: string;
+    publisher: string;
+    version: string | null;
+    category: SoftwareCategory;
+    licenseType: LicenseType;
+    expiryDate: string | null;
+    active: boolean;
+  };
+};
+
+export type SoftwareHistoryEvent = {
+  id: string;
+  softwareAssetId: string;
+  actor: AssetHistoryActor;
+  action: SoftwareHistoryAction;
+  changes: AssetDiff;
+  createdAt: string;
+};
+
+// ---------- Dashboard ----------
+
+export type DashboardPhysical = {
+  active: number;
+  inactive: number;
+  totalValueCents: number;
+  addedLast30: number;
+  byType: { typeId: string; label: string; count: number }[];
+  bySector: { sector: Sector; count: number }[];
+  employeeOwned: number;
+  createdPerMonth: { month: string; count: number }[];
+  warrantiesExpiring: {
+    id: string;
+    identifier: string;
+    label: string | null;
+    typeId: string;
+    brand: string;
+    model: string;
+    warrantyEndDate: string;
+  }[];
+  expiredWarranties: number;
+};
+
+export type DashboardSoftware = {
+  active: number;
+  annualCostCents: number;
+  oneTimeCents: number;
+  byCategory: { category: SoftwareCategory; count: number; annualCostCents: number }[];
+  expiring: { id: string; name: string; publisher: string; version: string | null; expiryDate: string; autoRenew: boolean }[];
+  expiredCount: number;
+  manualExpiring: number;
+  seats: { id: string; name: string; seats: number; used: number }[];
+  totalSeats: number;
+  usedSeats: number;
+  overAllocated: number;
+};
+
+export type DashboardTasks = {
+  scope: 'all' | 'mine';
+  overdue: number;
+  dueThisWeek: number;
+  dueThisMonth: number;
+  noDueDate: number;
+  unassigned: number | null;
+  doneLast30: number;
+  byTeam: { teamId: string | null; name: string; overdue: number; upcoming: number }[];
+  mine: { overdue: number; upcoming: number } | null;
+};
+
+export type Dashboard = {
+  generatedAt: string;
+  months: number;
+  physical: DashboardPhysical | null;
+  software: DashboardSoftware | null;
+  tasks: DashboardTasks | null;
+};

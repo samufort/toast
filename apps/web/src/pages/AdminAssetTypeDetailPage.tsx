@@ -28,6 +28,8 @@ import { Combobox } from '../components/Combobox';
 import { Field } from '../components/Field';
 import { useAssetTypes } from '../lib/asset-types-context';
 import { useTeams } from '../lib/teams-context';
+import { useConfirm } from '../lib/confirm-context';
+import { usePageTitle } from '../lib/hooks';
 
 function optionsToText(options: FieldDefOption[]): string {
   return options.map((o) => `${o.value} | ${o.label}`).join('\n');
@@ -49,6 +51,7 @@ export function AdminAssetTypeDetailPage() {
   const navigate = useNavigate();
   const { types, byId, status, refresh } = useAssetTypes();
   const type = id ? byId.get(id) : undefined;
+  usePageTitle(type?.label ?? 'Type d’actif');
   const [error, setError] = useState<string | null>(null);
 
   if (status === 'loading' && types.length === 0) {
@@ -118,6 +121,7 @@ function TypeSettingsCard({
   onDeleted: () => Promise<void>;
   onError: (message: string) => void;
 }) {
+  const confirm = useConfirm();
   const [label, setLabel] = useState(type.label);
   const [order, setOrder] = useState(String(type.order));
   const [busy, setBusy] = useState(false);
@@ -146,7 +150,11 @@ function TypeSettingsCard({
   };
 
   const onDelete = async () => {
-    if (!confirm(`Supprimer le type « ${type.label} » ?`)) return;
+    const ok = await confirm({
+      title: `Supprimer le type « ${type.label} » ?`,
+      message: 'Refusé tant que des actifs utilisent ce type. Ses champs et modèles de tâches seront supprimés.',
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await deleteAssetType(type.id);
@@ -426,6 +434,7 @@ function DefRow({
   onDeleted: (id: string) => void;
   onError: (message: string) => void;
 }) {
+  const confirm = useConfirm();
   const [label, setLabel] = useState(def.label);
   const [required, setRequired] = useState(def.required);
   const [order, setOrder] = useState(String(def.order));
@@ -463,9 +472,11 @@ function DefRow({
   };
 
   const onDelete = async () => {
-    if (!confirm(`Supprimer le champ « ${def.label} » ? Les valeurs existantes seront orphelines.`)) {
-      return;
-    }
+    const ok = await confirm({
+      title: `Supprimer le champ « ${def.label} » ?`,
+      message: 'Les valeurs déjà saisies sur les actifs deviendront orphelines et disparaîtront des formulaires.',
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await deleteFieldDef(def.id);
@@ -779,6 +790,7 @@ function TemplateRow({
     [teams],
   );
 
+  const confirm = useConfirm();
   const [order, setOrder] = useState(String(template.order));
   const [name, setName] = useState(template.name);
   const [teamId, setTeamId] = useState<string>(template.teamId ?? '');
@@ -834,7 +846,11 @@ function TemplateRow({
   };
 
   const onDelete = async () => {
-    if (!confirm(`Supprimer le modèle « ${template.name} » ?`)) return;
+    const ok = await confirm({
+      title: `Supprimer le modèle « ${template.name} » ?`,
+      message: 'Les tâches déjà activées à partir de ce modèle sont conservées.',
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await deleteTaskTemplate(template.id);

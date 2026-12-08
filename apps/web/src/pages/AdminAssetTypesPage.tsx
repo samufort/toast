@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { createAssetType } from '../lib/api';
 import { Field } from '../components/Field';
 import { useAssetTypes } from '../lib/asset-types-context';
+import { usePageTitle } from '../lib/hooks';
 
 export function AdminAssetTypesPage() {
   const { types, status, error: typesError, refresh } = useAssetTypes();
+  usePageTitle('Types d’actifs');
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 

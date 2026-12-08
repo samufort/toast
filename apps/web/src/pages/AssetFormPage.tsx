@@ -25,8 +25,13 @@ import { Combobox } from '../components/Combobox';
 import { DateInput } from '../components/DateInput';
 import { AssetHistoryPanel } from '../components/AssetHistoryPanel';
 import { AssetTasksCard } from '../components/AssetTasksCard';
+import { AssetAttachmentsCard } from '../components/AssetAttachmentsCard';
+import { AssetSoftwareCard } from '../components/AssetSoftwareCard';
+import { attachmentsPath } from '../lib/api';
 import { useAuth } from '../auth/AuthProvider';
 import { useAssetTypes } from '../lib/asset-types-context';
+import { useToast } from '../lib/toast-context';
+import { usePageTitle } from '../lib/hooks';
 
 type FormState = {
   identifier: string;
@@ -148,12 +153,15 @@ export function AssetFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const { types } = useAssetTypes();
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const toast = useToast();
   const canManage = hasPermission('PHYSICAL_ASSET_MANAGE');
+  /** Readers can open the sheet (tasks, software, files, history) but not edit it. */
+  const readOnly = isEdit && !canManage;
   const typeOpts = useMemo(() => typeOptions(types), [types]);
   const defaultTypeId = types[0]?.id ?? '';
   const [historyTick, setHistoryTick] = useState(0);
-  const [tab, setTab] = useState<'info' | 'tasks' | 'history'>('info');
+  const [tab, setTab] = useState<'info' | 'tasks' | 'software' | 'attachments' | 'history'>('info');
 
   const [state, setState] = useState<FormState>(() => makeEmptyState(defaultTypeId));
   const [loading, setLoading] = useState(isEdit);
@@ -212,8 +220,10 @@ export function AssetFormPage() {
       const payload = toPayload(state, defs);
       if (id) {
         await updateAsset(id, payload);
+        toast.success(`Actif ${payload.identifier} enregistré.`);
       } else {
         await createAsset(payload);
+        toast.success(`Actif ${payload.identifier} créé.`);
       }
       navigate('/assets');
     } catch (err) {
@@ -222,6 +232,8 @@ export function AssetFormPage() {
       setSaving(false);
     }
   };
+
+  usePageTitle(isEdit ? state.identifier || 'Actif' : 'Nouvel actif');
 
   const sortedDefs = useMemo(
     () => [...defs].sort((a, b) => a.order - b.order || a.key.localeCompare(b.key)),
@@ -240,10 +252,12 @@ export function AssetFormPage() {
     <>
       <div className="page-header">
         <div className="page-header__title">
-          <h1>{isEdit ? 'Modifier l’actif' : 'Nouvel actif'}</h1>
+          <h1>{isEdit ? (readOnly ? state.identifier || 'Actif' : 'Modifier l’actif') : 'Nouvel actif'}</h1>
           <p>
             {isEdit
-              ? 'Modifier les informations de l’actif physique.'
+              ? readOnly
+                ? 'Consultation de l’actif physique (lecture seule).'
+                : 'Modifier les informations de l’actif physique.'
               : 'Renseigner les champs obligatoires pour créer un actif.'}
           </p>
         </div>
@@ -271,6 +285,26 @@ export function AssetFormPage() {
           >
             Tâches
           </button>
+          {hasPermission('SOFTWARE_ASSET_READ') && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'software'}
+              className={`tabs__tab ${tab === 'software' ? 'is-active' : ''}`}
+              onClick={() => setTab('software')}
+            >
+              Logiciels
+            </button>
+          )}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'attachments'}
+            className={`tabs__tab ${tab === 'attachments' ? 'is-active' : ''}`}
+            onClick={() => setTab('attachments')}
+          >
+            Pièces jointes
+          </button>
           <button
             type="button"
             role="tab"
@@ -287,6 +321,7 @@ export function AssetFormPage() {
       <form onSubmit={onSubmit}>
         <div className="card">
           <div className="card__body">
+           <fieldset disabled={readOnly} className="fieldset-plain">
             <section className="form-section">
               <div className="form-section__title">Identification</div>
               <div className="field-row">
@@ -447,7 +482,7 @@ export function AssetFormPage() {
                     onChange={(e) => set('serialNumber', e.target.value)}
                   />
                 </Field>
-                <Field label="Label">
+                <Field label="Libellé" hint="Nom parlant, ex. « Hyperviseur principal »">
                   <input
                     className="input"
                     value={state.label}
@@ -456,6 +491,7 @@ export function AssetFormPage() {
                 </Field>
               </div>
             </section>
+           </fieldset>
 
             <div className="form-actions">
               <button
@@ -464,13 +500,15 @@ export function AssetFormPage() {
                 onClick={() => navigate('/assets')}
                 disabled={saving}
               >
-                Annuler
+                {readOnly ? 'Retour à la liste' : 'Annuler'}
               </button>
-              <div className="form-actions__right">
-                <button type="submit" className="btn btn--primary" disabled={saving}>
-                  {saving ? 'Enregistrement…' : isEdit ? 'Enregistrer' : 'Créer l’actif'}
-                </button>
-              </div>
+              {!readOnly && (
+                <div className="form-actions__right">
+                  <button type="submit" className="btn btn--primary" disabled={saving}>
+                    {saving ? 'Enregistrement…' : isEdit ? 'Enregistrer' : 'Créer l’actif'}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -483,7 +521,29 @@ export function AssetFormPage() {
             <AssetTasksCard
               assetId={id}
               typeId={state.typeId}
-              canManage={canManage}
+              canManage={hasPermission('TASK_MANAGE')}
+              canAssign={hasPermission('TASK_ASSIGN')}
+              currentUserId={user?.id ?? null}
+              onHistoryShouldRefresh={() => setHistoryTick((n) => n + 1)}
+            />
+          </div>
+        </div>
+      )}
+
+      {isEdit && tab === 'software' && id && (
+        <div className="card">
+          <div className="card__body">
+            <AssetSoftwareCard assetId={id} />
+          </div>
+        </div>
+      )}
+
+      {isEdit && tab === 'attachments' && id && (
+        <div className="card">
+          <div className="card__body">
+            <AssetAttachmentsCard
+              basePath={attachmentsPath('physical', id)}
+              canManage={hasPermission('PHYSICAL_ASSET_MANAGE')}
               onHistoryShouldRefresh={() => setHistoryTick((n) => n + 1)}
             />
           </div>

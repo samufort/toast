@@ -2,9 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { createTeam, deleteTeam, updateTeam } from '../lib/api';
 import { useTeams } from '../lib/teams-context';
 import type { Team } from '../lib/types';
+import { useConfirm } from '../lib/confirm-context';
+import { usePageTitle } from '../lib/hooks';
 
 export function AdminTeamsPage() {
   const { teams, status, error: teamsError, refresh } = useTeams();
+  usePageTitle('Équipes');
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [adding, setAdding] = useState(false);
@@ -112,6 +115,7 @@ function TeamRow({
   onDeleted: () => Promise<void>;
   onError: (msg: string) => void;
 }) {
+  const confirm = useConfirm();
   const [name, setName] = useState(team.name);
   const [busy, setBusy] = useState(false);
 
@@ -134,7 +138,11 @@ function TeamRow({
   };
 
   const onDelete = async () => {
-    if (!confirm(`Supprimer l’équipe « ${team.name} » ?`)) return;
+    const ok = await confirm({
+      title: `Supprimer l’équipe « ${team.name} » ?`,
+      message: 'Refusé si des modèles ou des tâches y font encore référence.',
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await deleteTeam(team.id);

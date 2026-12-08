@@ -13,6 +13,13 @@ import {
   type OwnerType,
   type RecurrenceUnit,
   type Sector,
+  BILLING_PERIODS,
+  LICENSE_TYPES,
+  SOFTWARE_CATEGORIES,
+  type BillingPeriod,
+  type LicenseType,
+  type SoftwareCategory,
+  type SoftwareHistoryAction,
 } from './types';
 
 export const OWNER_TYPE_LABEL: Record<OwnerType, string> = {
@@ -89,7 +96,18 @@ export const ASSET_HISTORY_ACTION_LABEL: Record<AssetHistoryAction, string> = {
   TASK_SCHEDULED: 'Tâche planifiée',
   TASK_DONE: 'Tâche effectuée',
   TASK_CANCELLED: 'Tâche annulée',
+  TASK_ASSIGNED: 'Tâche assignée',
+  ATTACHMENT_ADDED: 'Pièce jointe ajoutée',
+  ATTACHMENT_REMOVED: 'Pièce jointe retirée',
+  TASK_NOTE_ADDED: 'Note d’exécution',
+  TASK_NOTE_REMOVED: 'Note retirée',
 };
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} o`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} Ko`;
+  return `${(n / 1024 / 1024).toLocaleString('fr-CA', { maximumFractionDigits: 1 })} Mo`;
+}
 
 export const ASSET_TASK_STATUS_LABEL: Record<AssetTaskStatus, string> = {
   SCHEDULED: 'Planifiée',
@@ -118,6 +136,36 @@ export const RECURRENCE_UNIT_OPTIONS: Option<RecurrenceUnit>[] = RECURRENCE_UNIT
   label: RECURRENCE_UNIT_PLURAL[u],
 }));
 
+/** How a task's deadline relates to today. `none` = no deadline or not actionable. */
+export type DueState = 'none' | 'overdue' | 'today' | 'soon' | 'later';
+
+const SOON_DAYS = 7;
+
+export function dueState(dueDate: string | null, status: AssetTaskStatus): DueState {
+  if (!dueDate || status !== 'SCHEDULED') return 'none';
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const due = new Date(dueDate);
+  const dueUtc = Date.UTC(due.getUTCFullYear(), due.getUTCMonth(), due.getUTCDate());
+  const days = Math.round((dueUtc - todayUtc) / 86_400_000);
+  if (days < 0) return 'overdue';
+  if (days === 0) return 'today';
+  if (days <= SOON_DAYS) return 'soon';
+  return 'later';
+}
+
+export const DUE_STATE_LABEL: Record<Exclude<DueState, 'none' | 'later'>, string> = {
+  overdue: 'En retard',
+  today: 'Aujourd’hui',
+  soon: 'Bientôt',
+};
+
+/** "Échéance : 12 janv. 2027" with a relative hint when it's close or past. */
+export function formatDueDate(dueDate: string | null): string {
+  if (!dueDate) return 'Aucune échéance';
+  return formatDate(dueDate);
+}
+
 export function formatRecurrence(
   interval: number | null,
   unit: RecurrenceUnit | null,
@@ -136,6 +184,10 @@ export function formatRecurrence(
  * passed to formatAssetValue / fieldLabel.
  */
 export const ASSET_FIELD_LABEL: Record<string, string> = {
+  dueDate: 'Échéance',
+  assignee: 'Assigné à',
+  fileName: 'Fichier',
+  attachments: 'Fichiers',
   identifier: 'Identifiant',
   typeId: 'Type',
   brand: 'Marque',
@@ -149,7 +201,7 @@ export const ASSET_FIELD_LABEL: Record<string, string> = {
   warrantyEndDate: 'Date de fin de garantie',
   prextraInvoice: 'Facture Prextra',
   serialNumber: 'Numéro de série',
-  label: 'Label',
+  label: 'Libellé',
 };
 
 export function fieldLabel(
@@ -181,7 +233,10 @@ export function formatAssetValue(
 ): string {
   if (value === null || value === undefined) return '—';
   if (field === 'priceCents' && typeof value === 'number') return formatPrice(value);
-  if ((field === 'purchaseDate' || field === 'warrantyEndDate') && typeof value === 'string') {
+  if (
+    (field === 'purchaseDate' || field === 'warrantyEndDate' || field === 'dueDate') &&
+    typeof value === 'string'
+  ) {
     return formatDate(value);
   }
   if ((field === 'typeId' || field === 'type') && typeof value === 'string') {
@@ -241,4 +296,174 @@ export const PERMISSION_CATALOGUE: PermissionGroup[] = [
       { value: 'ASSET_TYPE_MANAGE', label: 'Gestion des types et de leurs champs' },
     ],
   },
+  {
+    key: 'software_assets',
+    label: 'Actifs logiciels',
+    permissions: [
+      { value: 'SOFTWARE_ASSET_READ', label: 'Lecture' },
+      { value: 'SOFTWARE_ASSET_MANAGE', label: 'Gestion' },
+    ],
+  },
+  {
+    key: 'tasks',
+    label: 'Tâches',
+    permissions: [
+      { value: 'TASK_READ_OWN', label: 'Voir et exécuter mes tâches' },
+      { value: 'TASK_READ_ALL', label: 'Voir toutes les tâches' },
+      { value: 'TASK_ASSIGN', label: 'Assigner et agir sur toute tâche' },
+      { value: 'TASK_MANAGE', label: 'Créer, modifier et retirer des tâches' },
+    ],
+  },
 ];
+
+// ---------- Software assets ----------
+
+export const SOFTWARE_CATEGORY_LABEL: Record<SoftwareCategory, string> = {
+  OPERATING_SYSTEM: 'Système d’exploitation',
+  OFFICE_SUITE: 'Bureautique',
+  CAD_ENGINEERING: 'CAO / ingénierie',
+  ERP_BUSINESS: 'ERP / gestion',
+  SECURITY: 'Sécurité',
+  BACKUP_INFRASTRUCTURE: 'Sauvegarde / infrastructure',
+  COMMUNICATION: 'Communication',
+  DEVELOPMENT: 'Développement',
+  UTILITY: 'Utilitaire',
+  OTHER: 'Autre',
+};
+
+export const LICENSE_TYPE_LABEL: Record<LicenseType, string> = {
+  PERPETUAL: 'Perpétuelle',
+  SUBSCRIPTION: 'Abonnement',
+  OEM: 'OEM',
+  FREE: 'Gratuit / libre',
+  TRIAL: 'Essai',
+};
+
+export const BILLING_PERIOD_LABEL: Record<BillingPeriod, string> = {
+  ONE_TIME: 'Paiement unique',
+  MONTHLY: 'Mensuel',
+  YEARLY: 'Annuel',
+};
+
+export const SOFTWARE_CATEGORY_OPTIONS: Option<SoftwareCategory>[] = SOFTWARE_CATEGORIES.map((c) => ({
+  value: c,
+  label: SOFTWARE_CATEGORY_LABEL[c],
+}));
+export const LICENSE_TYPE_OPTIONS: Option<LicenseType>[] = LICENSE_TYPES.map((l) => ({
+  value: l,
+  label: LICENSE_TYPE_LABEL[l],
+}));
+export const BILLING_PERIOD_OPTIONS: Option<BillingPeriod>[] = BILLING_PERIODS.map((b) => ({
+  value: b,
+  label: BILLING_PERIOD_LABEL[b],
+}));
+
+export const SOFTWARE_HISTORY_ACTION_LABEL: Record<SoftwareHistoryAction, string> = {
+  CREATED: 'Créé',
+  UPDATED: 'Modifié',
+  DEACTIVATED: 'Désactivé',
+  REACTIVATED: 'Réactivé',
+  INSTALLATION_ADDED: 'Poste attribué',
+  INSTALLATION_REMOVED: 'Attribution retirée',
+  ATTACHMENT_ADDED: 'Pièce jointe ajoutée',
+  ATTACHMENT_REMOVED: 'Pièce jointe retirée',
+  RENEWED: 'Licence renouvelée',
+};
+
+/** French labels for SoftwareAsset diff fields — mirror of DIFF_FIELDS in software.service.ts. */
+export const SOFTWARE_FIELD_LABEL: Record<string, string> = {
+  name: 'Nom',
+  publisher: 'Éditeur',
+  version: 'Version',
+  category: 'Catégorie',
+  licenseType: 'Type de licence',
+  seats: 'Postes',
+  licenseKey: 'Clé de licence',
+  purchaseDate: 'Date d’achat',
+  expiryDate: 'Échéance',
+  renewalInterval: 'Récurrence (intervalle)',
+  renewalUnit: 'Récurrence (unité)',
+  autoRenew: 'Renouvellement automatique',
+  priceCents: 'Prix',
+  billingPeriod: 'Facturation',
+  supplier: 'Fournisseur',
+  prextraInvoice: 'Facture Prextra',
+  ownerType: 'Type de propriétaire',
+  ownerEmployee: 'Employé',
+  ownerSector: 'Secteur',
+  notes: 'Notes',
+  installation: 'Attribution',
+  trigger: 'Déclencheur',
+  'seat.assigneeName': 'Personne (poste)',
+  'seat.installedAt': 'Date d’attribution (poste)',
+  'seat.purchaseDate': 'Date d’achat (poste)',
+  'seat.priceCents': 'Prix (poste)',
+  'seat.licenseKey': 'Clé (poste)',
+  'seat.notes': 'Notes (poste)',
+  fileName: 'Fichier',
+};
+
+export function formatSoftwareValue(field: string, value: AssetDiffValue): string {
+  if (value === null || value === undefined) return '—';
+  if ((field === 'priceCents' || field === 'seat.priceCents') && typeof value === 'number') return formatPrice(value);
+  if (
+    (field === 'purchaseDate' || field === 'expiryDate' || field.startsWith('seat.') && field.endsWith('Date') || field === 'seat.installedAt') &&
+    typeof value === 'string'
+  ) {
+    return formatDate(value);
+  }
+  if (field === 'category' && typeof value === 'string' && value in SOFTWARE_CATEGORY_LABEL) {
+    return SOFTWARE_CATEGORY_LABEL[value as SoftwareCategory];
+  }
+  if (field === 'licenseType' && typeof value === 'string' && value in LICENSE_TYPE_LABEL) {
+    return LICENSE_TYPE_LABEL[value as LicenseType];
+  }
+  if (field === 'billingPeriod' && typeof value === 'string' && value in BILLING_PERIOD_LABEL) {
+    return BILLING_PERIOD_LABEL[value as BillingPeriod];
+  }
+  if (field === 'ownerType' && typeof value === 'string' && value in OWNER_TYPE_LABEL) {
+    return OWNER_TYPE_LABEL[value as OwnerType];
+  }
+  if (field === 'ownerSector' && typeof value === 'string' && value in SECTOR_LABEL) {
+    return SECTOR_LABEL[value as Sector];
+  }
+  if (field === 'renewalUnit' && typeof value === 'string' && value in RECURRENCE_UNIT_PLURAL) {
+    return RECURRENCE_UNIT_PLURAL[value as RecurrenceUnit];
+  }
+  if (field === 'autoRenew' || typeof value === 'boolean') return value ? 'Oui' : 'Non';
+  return String(value);
+}
+
+/** "Tous les 3 ans · renouvellement auto" */
+export function formatLicenceTerm(interval: number | null, unit: RecurrenceUnit | null, autoRenew: boolean): string {
+  const term = interval && unit ? formatRecurrence(interval, unit) : null;
+  if (!term && !autoRenew) return '—';
+  return [term, autoRenew ? 'renouvellement auto' : null].filter(Boolean).join(' · ');
+}
+
+/** Expiry state of a licence; "soon" = within 30 days by default. */
+export type ExpiryState = 'none' | 'expired' | 'soon' | 'later';
+
+export function expiryState(expiryDate: string | null, soonDays = 30): ExpiryState {
+  if (!expiryDate) return 'none';
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const d = new Date(expiryDate);
+  const dUtc = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const days = Math.round((dUtc - todayUtc) / 86_400_000);
+  if (days < 0) return 'expired';
+  if (days <= soonDays) return 'soon';
+  return 'later';
+}
+
+/** "12 / 25" or "3 · illimité", plus the over-allocation flag. */
+export function formatSeats(used: number, seats: number | null): { text: string; over: boolean } {
+  if (seats === null) return { text: `${used} · illimité`, over: false };
+  return { text: `${used} / ${seats}`, over: used > seats };
+}
+
+/** Display name for an assignee slice. */
+export function assigneeLabel(a: { displayName: string | null; email: string } | null): string {
+  if (!a) return 'Non assignée';
+  return a.displayName ?? a.email;
+}

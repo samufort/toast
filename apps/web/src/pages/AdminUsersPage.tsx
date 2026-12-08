@@ -9,9 +9,13 @@ import {
 import { PERMISSION_CATALOGUE, formatDate } from '../lib/labels';
 import { useAuth } from '../auth/AuthProvider';
 import type { Permission } from '../auth/permissions';
+import { useConfirm } from '../lib/confirm-context';
+import { usePageTitle } from '../lib/hooks';
 
 export function AdminUsersPage() {
   const { user: me } = useAuth();
+  const confirm = useConfirm();
+  usePageTitle('Utilisateurs');
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +69,11 @@ export function AdminUsersPage() {
   };
 
   const onDelete = async (id: string, email: string) => {
-    if (!confirm(`Supprimer ${email} ?`)) return;
+    const ok = await confirm({
+      title: `Supprimer l’accès de ${email} ?`,
+      message: 'La personne ne pourra plus se connecter. Ses actions passées restent dans l’historique.',
+    });
+    if (!ok) return;
     setBusyId(id);
     setError(null);
     try {

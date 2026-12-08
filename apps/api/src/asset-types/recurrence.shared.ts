@@ -31,3 +31,49 @@ export function normalizeRecurrence(
     unit: hasUnit ? (unit as RecurrenceUnit) : null,
   };
 }
+
+/**
+ * Calendar-date helpers. `@db.Date` columns round-trip through Prisma as JS
+ * Dates at UTC midnight, so all date-only math here is done in UTC to avoid
+ * off-by-one shifts around the server's local midnight.
+ */
+export function todayUtc(): Date {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+/** Parse an ISO `YYYY-MM-DD` (or full ISO) string into a UTC-midnight Date. */
+export function toDateOnly(value: string | Date): Date {
+  const d = value instanceof Date ? value : new Date(value);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+/**
+ * Advance a date-only value by one recurrence period. Month/year steps clamp
+ * to the last day of the target month (Jan 31 + 1 month → Feb 28/29).
+ */
+export function addRecurrence(from: Date, interval: number, unit: RecurrenceUnit): Date {
+  const y = from.getUTCFullYear();
+  const m = from.getUTCMonth();
+  const d = from.getUTCDate();
+  switch (unit) {
+    case RecurrenceUnit.DAY:
+      return new Date(Date.UTC(y, m, d + interval));
+    case RecurrenceUnit.WEEK:
+      return new Date(Date.UTC(y, m, d + interval * 7));
+    case RecurrenceUnit.MONTH:
+      return addMonthsClamped(y, m, d, interval);
+    case RecurrenceUnit.YEAR:
+      return addMonthsClamped(y, m, d, interval * 12);
+  }
+}
+
+function addMonthsClamped(y: number, m: number, d: number, months: number): Date {
+  const target = new Date(Date.UTC(y, m + months, 1));
+  const lastDay = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  return new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(d, lastDay)),
+  );
+}
