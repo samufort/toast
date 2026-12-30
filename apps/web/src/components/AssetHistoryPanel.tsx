@@ -112,11 +112,11 @@ export function AssetHistoryPanel({
                         </span>
                         {' : '}
                         <span className="timeline__from">
-                          {formatAssetValue(field, from, defByKey, typeById, typeByKey)}
+                          {formatAssetValue(field, from, defByKey, typeById, typeByKey, teamById)}
                         </span>
                         {' → '}
                         <span className="timeline__to">
-                          {formatAssetValue(field, to, defByKey, typeById, typeByKey)}
+                          {formatAssetValue(field, to, defByKey, typeById, typeByKey, teamById)}
                         </span>
                       </li>
                     ))}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   createAsset,
@@ -19,6 +19,7 @@ import {
   type OwnerType,
   type PhysicalAsset,
   type Sector,
+  type Team,
 } from '../lib/types';
 import { Field } from '../components/Field';
 import { Combobox } from '../components/Combobox';
@@ -30,12 +31,14 @@ import { AssetSoftwareCard } from '../components/AssetSoftwareCard';
 import { attachmentsPath } from '../lib/api';
 import { useAuth } from '../auth/AuthProvider';
 import { useAssetTypes } from '../lib/asset-types-context';
+import { defaultTeam, useTeams } from '../lib/teams-context';
 import { useToast } from '../lib/toast-context';
 import { usePageTitle } from '../lib/hooks';
 
 type FormState = {
   identifier: string;
   typeId: string;
+  teamId: string;
   brand: string;
   model: string;
   purchaseDate: string;
@@ -56,6 +59,7 @@ function makeEmptyState(defaultTypeId: string): FormState {
   return {
     identifier: '',
     typeId: defaultTypeId,
+    teamId: '',
     brand: '',
     model: '',
     purchaseDate: '',
@@ -76,6 +80,7 @@ function fromAsset(a: PhysicalAsset): FormState {
   return {
     identifier: a.identifier,
     typeId: a.typeId,
+    teamId: a.teamId ?? '',
     brand: a.brand,
     model: a.model,
     purchaseDate: a.purchaseDate.slice(0, 10),
@@ -132,6 +137,7 @@ function toPayload(
   return {
     identifier: s.identifier.trim(),
     typeId: s.typeId,
+    teamId: s.teamId,
     brand: s.brand.trim(),
     model: s.model.trim(),
     purchaseDate: s.purchaseDate,
@@ -158,6 +164,7 @@ export function AssetFormPage() {
   const canManage = hasPermission('PHYSICAL_ASSET_MANAGE');
   /** Readers can open the sheet (tasks, software, files, history) but not edit it. */
   const readOnly = isEdit && !canManage;
+  const { teams, byId: teamById, options: teamOptions } = useTeams();
   const typeOpts = useMemo(() => typeOptions(types), [types]);
   const defaultTypeId = types[0]?.id ?? '';
   const [historyTick, setHistoryTick] = useState(0);
@@ -171,6 +178,32 @@ export function AssetFormPage() {
   const [defs, setDefs] = useState<AssetTypeFieldDef[]>([]);
   const [defsLoading, setDefsLoading] = useState(false);
   const [loadedTypeId, setLoadedTypeId] = useState<string | null>(null);
+  /** Saved team, not the form's: it decides who may manage the tasks. */
+  const [savedTeamId, setSavedTeamId] = useState<string | null>(null);
+  /** The user picked an owner: stop applying the team's default over it. */
+  const ownerTouched = useRef(false);
+
+  const pickTeam = useCallback(
+    (team: Team | undefined) =>
+      setState((s) => ({
+        ...s,
+        teamId: team?.id ?? '',
+        ownerType:
+          !isEdit && !ownerTouched.current && team?.defaultOwnerType
+            ? team.defaultOwnerType
+            : s.ownerType,
+      })),
+    [isEdit],
+  );
+
+  // Teams may arrive after the first render; never override a team already picked.
+  const teamToPreselect = isEdit ? undefined : defaultTeam(teams, user?.id);
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (!teamToPreselect || preselected.current) return;
+    preselected.current = true;
+    if (!state.teamId) pickTeam(teamToPreselect);
+  }, [teamToPreselect, state.teamId, pickTeam]);
 
   useEffect(() => {
     if (!id) {
@@ -184,6 +217,7 @@ export function AssetFormPage() {
         setState(fromAsset(a));
         setAssetCreatedAt(a.createdAt);
         setLoadedTypeId(a.typeId);
+        setSavedTeamId(a.teamId);
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
@@ -344,7 +378,24 @@ export function AssetFormPage() {
                   />
                 </Field>
               </div>
-              <div className="field-row">
+              <div className="field-row field-row--3">
+                <Field
+                  label="Équipe"
+                  required
+                  hint={
+                    teams.length === 0
+                      ? 'Aucune équipe : un administrateur doit d’abord en créer une.'
+                      : undefined
+                  }
+                >
+                  <Combobox<string>
+                    value={state.teamId}
+                    onChange={(v) => pickTeam(teamById.get(v))}
+                    options={teamOptions}
+                    placeholder="Choisir une équipe…"
+                    required
+                  />
+                </Field>
                 <Field label="Marque" required>
                   <input
                     className="input"
@@ -402,7 +453,11 @@ export function AssetFormPage() {
                 <Field label="Type de propriétaire" required>
                   <Combobox<OwnerType>
                     value={state.ownerType}
-                    onChange={(v) => v && set('ownerType', v)}
+                    onChange={(v) => {
+                      if (!v) return;
+                      ownerTouched.current = true;
+                      set('ownerType', v);
+                    }}
                     options={OWNER_TYPE_OPTIONS}
                     placeholder="Choisir un type de propriétaire…"
                     required
@@ -417,7 +472,10 @@ export function AssetFormPage() {
                     <input
                       className="input"
                       value={state.ownerEmployee}
-                      onChange={(e) => set('ownerEmployee', e.target.value)}
+                      onChange={(e) => {
+                        ownerTouched.current = true;
+                        set('ownerEmployee', e.target.value);
+                      }}
                       required
                     />
                   </Field>
@@ -425,7 +483,10 @@ export function AssetFormPage() {
                   <Field label="Secteur" required>
                     <Combobox<Sector>
                       value={state.ownerSector}
-                      onChange={(v) => set('ownerSector', v)}
+                      onChange={(v) => {
+                        ownerTouched.current = true;
+                        set('ownerSector', v);
+                      }}
                       options={SECTOR_OPTIONS}
                       placeholder="Choisir un secteur…"
                       required
@@ -521,9 +582,7 @@ export function AssetFormPage() {
             <AssetTasksCard
               assetId={id}
               typeId={state.typeId}
-              canManage={hasPermission('TASK_MANAGE')}
-              canAssign={hasPermission('TASK_ASSIGN')}
-              currentUserId={user?.id ?? null}
+              assetTeamId={savedTeamId}
               onHistoryShouldRefresh={() => setHistoryTick((n) => n + 1)}
             />
           </div>

@@ -1,6 +1,6 @@
 # Toast — IT Asset Management
 
-Internal IT asset management for a Quebec-based manufacturing company (Abritek context). **All user-facing copy is in French**; code identifiers and field names stay in English.
+Internal asset management for a Quebec-based manufacturing company (Abritek context). Built for IT first, now shared with other teams (mechanics…): each asset belongs to a team, and team settings adapt the behaviour. **All user-facing copy is in French**; code identifiers and field names stay in English.
 
 ## Stack
 
@@ -22,11 +22,14 @@ apps/api/                  NestJS API
                            AdminGuard, @Public/@RequirePermission/@CurrentUser decorators,
                            permissions.ts (hasPermission + implication map), auth.controller (/me)
     users/                 UsersService.findOrAdmit (bootstrap + block-unknown), admin CRUD endpoints
-    teams/                 Team CRUD (admin), list open to any authenticated user
+    teams/                 Team CRUD + settings (admin), list open to any authenticated user
     asset-types/           AssetType CRUD + AssetTypeFieldDef (custom fields) + AssetTypeTaskTemplate
     assets/                PhysicalAsset module (CRUD + soft delete + reactivate + history + diff)
     asset-tasks/           AssetTask on a PhysicalAsset (create from template or ad hoc, transition, assign,
-                           deactivate) + cross-asset list for the Tâches page + TaskNote (execution notes with media)
+                           deactivate) + cross-asset list for the Tâches page + TaskNote (execution notes with media);
+                           task-access.ts = every row-level task right (permissions + team);
+                           follow-up.service.ts = the « Suivi rapide » e-mail
+    mail/                  MailService (Microsoft Graph sendMail, client credentials) — never throws
     attachments/           FileStorageService (shared local-disk blob store under UPLOADS_DIR) +
                            AssetAttachment endpoints for both PhysicalAsset and SoftwareAsset owners
     software/              SoftwareAsset (licences/subscriptions) + SoftwareInstallation (device links) +
@@ -37,21 +40,24 @@ apps/web/                  React frontend
   src/
     auth/                  msalConfig (PublicClientApplication), AuthProvider (admit flow + token getter),
                            AuthGate (sign-in/unauthorized/error screens), RouteGuards (RequirePermission,
-                           RequireAdmin), permissions.ts (TS mirror of backend enum + hasPermission)
+                           RequireTeamManager, RequireTaskAccess, RequireAdmin), permissions.ts (TS mirror of backend enum + hasPermission)
     styles/                tokens.css → global.css → components.css (imported by index.css)
     components/            AppShell, Combobox, DateInput, Field, Badge, DueBadge, AssetHistoryPanel,
-                           AssetTasksCard, AssetAttachmentsCard (any owner via basePath), TaskNotesPanel
-                           (composer: text / photo / voice memo / file), TaskChecklist (tick list + editors), AuthMedia (img/audio/video behind a
+                           AssetTasksCard, TaskExecution (assignee control, « Suivi rapide », « Effectuée »),
+                           AssetAttachmentsCard (any owner via basePath), TaskNotesPanel
+                           (composer: text / photo / voice memo / file), TaskChecklist (tick list + editors),
+                           AuthMedia (img/audio/video behind a
                            Bearer token), ExpiryBadge, SoftwareHistoryPanel, SoftwareInstallationsCard,
                            AssetSoftwareCard (software seen from a device), Charts (StatTile, ChartCard,
                            BarList, StackedBarList, ColumnChart, Meter, DataTable — plain HTML/SVG, no lib)
     pages/                 DashboardPage (home), AssetsListPage, AssetFormPage, SoftwareListPage, SoftwareFormPage,
-                           TasksPage (calendar + table), AdminUsersPage, AdminTeamsPage,
+                           TasksPage (calendar + table), AdminUsersPage, AdminTeamsPage, AdminTeamDetailPage,
                            AdminAssetTypesPage, AdminAssetTypeDetailPage
     lib/                   api.ts (typed fetch + blob download + setAccessTokenGetter), labels.ts (enum→French +
                            option arrays + formatters + PERMISSION_CATALOGUE), types.ts, hooks.ts
                            (useDebouncedValue, usePageTitle), toast-context (useToast), confirm-context
-                           (useConfirm), *-context.tsx (asset types, teams, assignees — app-wide cached lists)
+                           (useConfirm), *-context.tsx (asset types, teams, assignees — app-wide cached lists),
+                           task-access.ts (useTaskAccess — mirror of the API's TaskAccess)
 docker-compose.yml         Postgres 16 for local dev
 ```
 
@@ -60,16 +66,16 @@ docker-compose.yml         Postgres 16 for local dev
 - **`AssetType`** — admin-managed table (replaced a former Prisma enum). `key` is the stable internal identifier (e.g. `MONITOR`), auto-generated from the label on create and preserved across label edits. `order` drives dropdown ordering. Deleting a type that still has assets returns a 409 with a French message.
 - **`AssetTypeFieldDef`** — a custom field on a type: `key`, `label`, `kind` (`TEXT | NUMBER | BOOLEAN | SELECT`), `required`, `options` (JSON `[{value,label}]`, only meaningful for `SELECT`), `order`. Unique per `(assetTypeId, key)`.
 - **`AssetTypeTaskTemplate`** — a suggested maintenance task on a type: `name`, `description`, optional `teamId`, optional structured recurrence (`recurrenceInterval` + `recurrenceUnit` in `DAY | WEEK | MONTH | YEAR`; both null = one-off), `checklist String[]` (ordered action labels). Unique per `(assetTypeId, name)`.
-- **`PhysicalAsset`** — built-in columns (`identifier` unique, `typeId` FK, `brand`, `model`, `purchaseDate`, `supplier`, `priceCents`, `active`, owner fields, `warrantyEndDate`, `prextraInvoice`, `serialNumber`, `label`) plus `customFields Json` holding the type-specific values keyed by field-def `key`. `createdById` nullable FK to `User`.
+- **`PhysicalAsset`** — built-in columns (`identifier` unique, `typeId` FK, `teamId` FK, `brand`, `model`, `purchaseDate`, `supplier`, `priceCents`, `active`, owner fields, `warrantyEndDate`, `prextraInvoice`, `serialNumber`, `label`) plus `customFields Json` holding the type-specific values keyed by field-def `key`. `createdById` nullable FK to `User`.
 - **`AssetTask`** — a task on one asset, either activated from a template (`templateId`, SetNull on template delete) or ad hoc. Carries its own copy of `name`/`description`/`teamId`/recurrence/checklist so template edits don't rewrite history. `status` is `SCHEDULED | DONE | CANCELLED`; soft-deleted via `active`. `dueDate` (`@db.Date`, nullable) is the next deadline, `lastDoneAt` the last completion timestamp. `assigneeId` is a nullable FK to `User` (SetNull) — the person accountable, independent from `teamId`.
 - **`TaskChecklistItem`** — one action to tick off on an `AssetTask` (Cascade): `label`, `order`, `doneAt` (null = not done), `doneById` (SetNull). The ticks describe the current occurrence only.
 - **`TaskNote`** — an execution note on an `AssetTask` (Cascade): `authorId` (SetNull), optional `body`, and `TaskNoteAttachment[]` (file metadata, `storageKey` under `UPLOADS_DIR/tasks/<taskId>/`). Kind (photo / mémo vocal / fichier) is derived from `mimeType` on the client, not stored. Hard-deleted with its files; audited.
 - **`AssetAttachment`** — file metadata (`fileName`, `mimeType`, `sizeBytes`, `storageKey` unique, `uploadedById` SetNull) hanging off **exactly one** of `assetId` (PhysicalAsset, files under `<assetId>/`) or `softwareAssetId` (SoftwareAsset, files under `software/<id>/`). The XOR is enforced by the service, not the DB. Hard-deleted together with the file; audited in the owner's history table.
-- **`SoftwareAsset`** — one row per licence contract (buying the same product twice = two rows): `name`, `publisher`, `version?`, `category` (`SoftwareCategory` enum), `licenseType` (`PERPETUAL | SUBSCRIPTION | OEM | FREE | TRIAL`), `seats?` (null = unlimited / site), `licenseKey?`, `purchaseDate?`, `expiryDate?` (renewal / end of support), **`renewalInterval` + `renewalUnit`** (contract term, reuses `RecurrenceUnit`; both or neither) and **`autoRenew`** (vendor renews by itself), `priceCents` + `billingPeriod` (`ONE_TIME | MONTHLY | YEARLY`), `supplier?`, `prextraInvoice?`, optional discriminated owner (same `ownerType` / `ownerEmployee` / `ownerSector` trio as PhysicalAsset but nullable — most software belongs to the company), `notes?`, `active`, `createdById`. Every read carries `_count.installations` (= seats in use).
+- **`SoftwareAsset`** — one row per licence contract (buying the same product twice = two rows): `name`, `publisher`, `version?`, `teamId` FK, `category` (`SoftwareCategory` enum), `licenseType` (`PERPETUAL | SUBSCRIPTION | OEM | FREE | TRIAL`), `seats?` (null = unlimited / site), `licenseKey?`, `purchaseDate?`, `expiryDate?` (renewal / end of support), **`renewalInterval` + `renewalUnit`** (contract term, reuses `RecurrenceUnit`; both or neither) and **`autoRenew`** (vendor renews by itself), `priceCents` + `billingPeriod` (`ONE_TIME | MONTHLY | YEARLY`), `supplier?`, `prextraInvoice?`, optional discriminated owner (same `ownerType` / `ownerEmployee` / `ownerSector` trio as PhysicalAsset but nullable — most software belongs to the company), `notes?`, `active`, `createdById`. Every read carries `_count.installations` (= seats in use).
 - **`SoftwareInstallation`** — a **seat attribution**: `assigneeName?` (free text, like `ownerEmployee`) and/or `physicalAssetId?`; at least one is set (service rule). Optional seat-level `purchaseDate`, `priceCents`, `licenseKey` for licences bought seat by seat over time (null = inherits the licence value; the price is **additive** to the licence `priceCents`, per the licence `billingPeriod`). Every licence read carries `seatCostCents` (sum of seat prices, one `groupBy` merged in). Cloud subscriptions are per person, OS/device-bound licences per device. `(softwareAssetId, physicalAssetId)` unique (Postgres lets several NULL devices through), and the service refuses the same person twice on a licence when no device distinguishes them. The table name predates the person dimension — read "installation" as "attribution".
 - **`SoftwareAssetHistory`** — same shape and rules as `AssetHistory`, own action enum (`CREATED | UPDATED | DEACTIVATED | REACTIVATED | INSTALLATION_ADDED | INSTALLATION_REMOVED | ATTACHMENT_ADDED | ATTACHMENT_REMOVED`).
-- **`Team`** — the unit of accountability for tasks. `name` unique. Deleting a team referenced by templates or tasks returns a 409 (`onDelete: Restrict`, translated from `P2003`).
-- **`AssetHistory`** — audit row per event on an asset (see below). `taskId` + `notes` are populated for `TASK_*` actions only. `changes` also carries small diffs on task/attachment events: `{ dueDate }` on `TASK_SCHEDULED`/`TASK_DONE`, `{ assignee }` (display names, not ids) on `TASK_ASSIGNED`, `{ fileName }` on `ATTACHMENT_*`, `{ attachments: "2 photos, 1 mémo vocal" }` on `TASK_NOTE_ADDED` (whose `notes` holds the note text).
+- **`Team`** — a department using Toast; owns assets and tasks. `name` unique, plus settings: `managerId` (FK `User`, SetNull), `members` (many-to-many with `User`), `memberSelfAssign`, `showAssetInCalendar`, `defaultOwnerType?`. Deleting a team referenced by assets, templates or tasks returns a 409 (`onDelete: Restrict`, translated from `P2003`). The API returns members as `memberIds` only (`GET /teams` is open to everyone).
+- **`AssetHistory`** — audit row per event on an asset (see below). `taskId` + `notes` are populated for `TASK_*` actions only. `changes` also carries small diffs on task/attachment events: `{ dueDate }` on `TASK_SCHEDULED`/`TASK_DONE`, `{ assignee }` (display names, not ids) on `TASK_ASSIGNED`, `{ followUp }` (manager's name, with « (courriel non envoyé) » when it failed) on `TASK_DONE`, `{ fileName }` on `ATTACHMENT_*`, `{ attachments: "2 photos, 1 mémo vocal" }` on `TASK_NOTE_ADDED` (whose `notes` holds the note text).
 - **`User`** — `email` unique, `azureOid` nullable, `isAdmin`, `permissions Permission[]`.
 
 ## Key decisions
@@ -106,7 +112,25 @@ Date-only math lives in `asset-types/recurrence.shared.ts` (`todayUtc`, `toDateO
 - "Overdue" is **computed, never stored**: `status = SCHEDULED && dueDate < today` (`?overdue=true` on the list, `dueState()` in `labels.ts` on the client). Nothing runs on a schedule server-side; there are no reminders yet.
 
 ### Task assignment: to a person, scoped by four permissions
-`AssetTask.assigneeId` → `User`. `PATCH /api/asset-tasks/:id/assign { assigneeId | null }` writes a `TASK_ASSIGNED` history row whose `changes.assignee` holds **display names** (from/to) so the timeline renders without a user lookup that non-admins can't do. The permission ladder is `TASK_MANAGE → TASK_ASSIGN → TASK_READ_ALL → TASK_READ_OWN` (transitive — `expandPermissions` walks the graph), and the asset permissions imply it (`PHYSICAL_ASSET_MANAGE → TASK_MANAGE`, `PHYSICAL_ASSET_READ → TASK_READ_ALL`) so existing asset users lost nothing. Enforcement is split: the controller gates the *endpoint* (`TASK_READ_OWN` on list/transition/history), the service enforces the *row*: without `TASK_READ_ALL` the list is forced to `assigneeId = me`; without `TASK_ASSIGN` you can only transition or read the history of tasks assigned to you (403 otherwise). `GET /api/asset-tasks/assignees` (`TASK_ASSIGN`) is the non-admin user list for the assign dropdowns. A technician with only `TASK_READ_OWN` lands on `/tasks` (the index route redirects there when `PHYSICAL_ASSET_READ` is missing) and sees no asset links.
+`AssetTask.assigneeId` → `User`. `PATCH /api/asset-tasks/:id/assign { assigneeId | null }` writes a `TASK_ASSIGNED` history row whose `changes.assignee` holds **display names** (from/to) so the timeline renders without a user lookup that non-admins can't do. The permission ladder is `TASK_MANAGE → TASK_ASSIGN → TASK_READ_ALL → TASK_READ_OWN` (transitive — `expandPermissions` walks the graph), and the asset permissions imply it (`PHYSICAL_ASSET_MANAGE → TASK_MANAGE`, `PHYSICAL_ASSET_READ → TASK_READ_ALL`) so existing asset users lost nothing. Enforcement is in the service, through `TaskAccess` (see Teams below for the team-based rights that come on top): without `TASK_READ_ALL` the list is scoped to `assigneeId = me`; without `TASK_ASSIGN` you can only transition or read the history of tasks assigned to you (403 otherwise). `GET /api/asset-tasks/assignees` (`TASK_ASSIGN`) is the non-admin user list for the assign dropdowns. A technician with only `TASK_READ_OWN` lands on `/tasks` (the index route redirects there when `PHYSICAL_ASSET_READ` is missing) and sees no asset links.
+
+### Teams: assets belong to one, settings adapt the behaviour
+`PhysicalAsset.teamId` and `SoftwareAsset.teamId` are nullable in the DB but **required by the API on create** and can't be cleared on update; null only exists on rows that predate the column (the migration links those to the « TI » team, `?withoutTeam=true` finds any leftover). Changes are audited like any other field (`teamId` in both `DIFF_FIELDS`; the panels resolve the id to a name).
+
+**A task's team is `task.teamId ?? asset.teamId`** — `taskTeamId()` on both sides, `whereTaskTeam()` in queries. Never filter, group or check rights on `task.teamId` alone.
+
+Settings, edited by admins on `/admin/teams/:id`:
+- **Gestionnaire** (`managerId`): a member by default (never repeated in `members`, shown first in the list). Fully manages the team's tasks without any task permission, adds and removes its members, and receives the « Suivi rapide » e-mails (next section). The other settings stay with admins, and so does admitting new people to Toast. Gives no access to assets.
+- **Membres** (`members`) + **Gestion des tâches pour tout le monde** (`memberSelfAssign`): when ticked, members see the team's tasks, take the unassigned ones for themselves (« M'assigner » / « Me retirer ») and execute unassigned or own tasks, without any task permission. "Tout le monde" means everyone *in the team*, not every Toast user. A colleague's assigned task stays theirs, and creating, editing, removing or assigning to someone else still takes the permissions or being the manager. Unticked, membership only pre-selects the team on new assets.
+- **Nom de l'actif dans le calendrier** (`showAssetInCalendar`): chips read « Compresseur 2 · Changer l'huile » (asset `label`, else `identifier`).
+- **Type de propriétaire par défaut** (`defaultOwnerType`): pre-selected on the *new physical asset* form when the team is picked, until the user touches the owner fields. Not applied to software, whose owner is optional.
+
+Because these rights depend on the row, the `asset-tasks` routes carry **no `@RequirePermission`**: `TaskAccess` (`asset-tasks/task-access.ts`) is loaded in the service on every call, and `useTaskAccess()` mirrors it on the web. A new task endpoint must do the same check. Tasks are created and removed from the asset sheet, so doing that in the UI still needs `PHYSICAL_ASSET_READ`.
+
+### Suivi rapide: an e-mail to the manager when a task is done
+« Suivi rapide » is a checkbox next to « Effectuée » (calendar, table, asset sheet), shown only when the task's team has a manager. It sends `followUp: true` with the `DONE` transition. `FollowUpService.prepare` builds the message **before** the write (a team without a manager is a 400 with nothing saved): who, task, asset, comment, and the execution notes added since the previous execution. The mail goes out **after** the commit, so a mail failure never loses an execution; the response carries `followUp: SENT | FAILED | NOT_CONFIGURED`, the UI shows a warning for the last two, and the history row says so. `Reply-To` is the person who did the task.
+
+`MailService` calls Microsoft Graph `sendMail` with the same app registration as the sign-in, through two env vars, `AZURE_CLIENT_SECRET` and `MAIL_SENDER` (setup under Microsoft Entra ID below). Graph rather than SMTP because Microsoft is retiring password-based SMTP in Exchange Online. There is no queue or retry.
 
 ### Task checklists: labels on the template, tickable rows on the task
 A checklist is written as **an ordered list of labels everywhere it is edited** (template, task creation, `PATCH /asset-tasks/:id { checklist }`), one action per line in the UI. Only the task side has rows, because that is where who/when matters.
@@ -115,7 +139,7 @@ A checklist is written as **an ordered list of labels everywhere it is edited** 
 - **DONE requires every action ticked** — enforced in `transition` (French 400) and mirrored by `checklistBlocker` (web), which disables « Effectuée ». Nobody bypasses it: whoever holds `TASK_MANAGE` edits the list instead.
 - **Ticks are cleared** when a new occurrence starts: recurring task re-armed on DONE, or a DONE task planned again. A plain re-plan keeps them.
 - **Audit**: ticks are not written to `AssetHistory` one by one (the item shows who and when); the `TASK_DONE` row stores the completed list in `changes.checklist`.
-- Rights to tick are those of a transition: `TASK_ASSIGN`, or the assignee. `TaskChecklist` is mounted on the asset's task card, the calendar day panel and the table view (tasks without a deadline only appear there).
+- Rights to tick are those of a transition (`TaskAccess.canAct`, team rights included). `TaskChecklist` is mounted on the asset's task card, the calendar day panel and the table view (tasks without a deadline only appear there).
 
 ### Files: one local-disk store, two consumers, blob storage later
 `FileStorageService` (`attachments/file-storage.service.ts`, exported by `AttachmentsModule`) is the only code that touches disk: `validate` (size ≤ `MAX_UPLOAD_MB`, default 20; MIME allow-list covering PDF, images incl. HEIC, audio/video containers that `MediaRecorder` and phones produce, Word, Excel, text, Outlook; the `;codecs=…` suffix is stripped before comparison), `save(file, subdir)` → `<subdir>/<uuid>.<ext>` under `UPLOADS_DIR` (default `./uploads`, relative to `apps/api`; git-ignored), `open`, `remove`, with an escape check on every resolved path and file names kept for display minus path segments and control chars. Both consumers follow the same choreography: **write bytes first**, then DB row(s) + history row in one transaction, and remove the orphan files if the transaction fails; deletion is row + history transactionally, then best-effort `rm`.
@@ -124,7 +148,7 @@ A checklist is written as **an ordered list of labels everywhere it is edited** 
 Uploads are `multipart/form-data` with memory storage (the service decides the path, not multer). Downloads stream through the API with a `Bearer` token — the SPA fetches a Blob and either triggers an anchor click (`downloadFile`), opens a tab (`openFile`) or feeds an `<img>/<audio>/<video>` through an object URL (`fetchObjectUrl` + `AuthMedia`), so there's no cookie or signed URL. Swapping to Azure Blob later means reimplementing `save/open/remove` in one class.
 
 ### Task execution notes: text, photos, voice memos
-A technician on site logs what they saw or did against the task, independently of the status transitions (several notes, then "Effectuée"). `TaskNotesPanel` is mounted in two places: the task card on the asset form and the calendar day panel of the Tâches page (it opens by default there when the task already has notes). The composer has a textarea, a **📷 Photo** button (`<input type=file accept="image/*" capture="environment">`, so phones open the camera), a **🎙 Mémo vocal** button (browser `MediaRecorder`, picks the first supported container among webm/opus → webm → mp4 → ogg, shows a live timer, produces a `memo-<timestamp>.<ext>` File) and a generic file picker; pending files are previewed and removable before one multipart POST. Rights mirror the task's: `TASK_ASSIGN` or the assignee may add, `TASK_READ_ALL` or the assignee may read, the author or `TASK_MANAGE` may delete. Every task read carries `_count.notes` for the toggle label. Known limits: no in-browser HEIC preview (Safari photos still download fine), no transcription of memos, and the audio container differs per browser (webm from Chrome/Firefox, m4a from Safari) — all play back natively in modern browsers.
+A technician on site logs what they saw or did against the task, independently of the status transitions (several notes, then "Effectuée"). `TaskNotesPanel` is mounted in two places: the task card on the asset form and the calendar day panel of the Tâches page (it opens by default there when the task already has notes). The composer has a textarea, a **📷 Photo** button (`<input type=file accept="image/*" capture="environment">`, so phones open the camera), a **🎙 Mémo vocal** button (browser `MediaRecorder`, picks the first supported container among webm/opus → webm → mp4 → ogg, shows a live timer, produces a `memo-<timestamp>.<ext>` File) and a generic file picker; pending files are previewed and removable before one multipart POST. Rights mirror the task's: `TASK_ASSIGN` or the assignee may add, `TASK_READ_ALL` or the assignee may read, the author, `TASK_MANAGE` or the team's manager may delete. Every task read carries `_count.notes` for the toggle label. Known limits: no in-browser HEIC preview (Safari photos still download fine), no transcription of memos, and the audio container differs per browser (webm from Chrome/Firefox, m4a from Safari) — all play back natively in modern browsers.
 
 ### Software assets: second resource family, same patterns
 `software/` is a deliberate copy of the PhysicalAsset conventions rather than a generic "asset" abstraction: own table, own history table, own `DIFF_FIELDS` whitelist (mirror in `SOFTWARE_FIELD_LABEL`, web), own CSV, own `SOFTWARE_ASSET_READ` / `_MANAGE` pair (MANAGE implies READ). Differences that are intentional:
@@ -138,7 +162,7 @@ A technician on site logs what they saw or did against the task, independently o
 - The licence key is shown as a password field with an "Afficher" toggle on edit, but it is plain text in the API and the CSV — anyone with `SOFTWARE_ASSET_READ` can see it. Encrypting at rest is a later decision.
 
 ### Dashboard: one endpoint, permission-shaped payload, hand-rolled charts
-`GET /api/dashboard?months=12` returns `{ physical, software, tasks }`, each section `null` unless the caller holds the matching read permission, and the task section scoped to `assigneeId = me` without `TASK_READ_ALL` — the dashboard can never show more than the list pages. Everything is computed on request (counts, sums, groupBy; the month bucketing uses `$queryRaw` with `date_trunc`, which is exactly the "Prisma for queries, raw SQL for analytics" boundary the ORM choice anticipated). No caching: the inventory is plant-sized and the payload is a handful of queries; add a short TTL cache if it ever shows in `/api/dashboard` latency.
+`GET /api/dashboard?months=12` returns `{ physical, software, tasks }`, each section `null` unless the caller holds the matching read permission, and the task section scoped by `TaskAccess` (`scope`: `all`, `team` = own + self-serve teams, `mine`) — the dashboard can never show more than the list pages. Everything is computed on request (counts, sums, groupBy; the month bucketing uses `$queryRaw` with `date_trunc`, which is exactly the "Prisma for queries, raw SQL for analytics" boundary the ORM choice anticipated). No caching: the inventory is plant-sized and the payload is a handful of queries; add a short TTL cache if it ever shows in `/api/dashboard` latency.
 
 Charts are **plain HTML/SVG in `components/Charts.tsx`**, no charting library, following the dataviz method: one hue for magnitude (bars all the same colour), status hues only for state (overdue, over-allocation, expiry), marks ≤ 24 px with a 4 px rounded data-end, a hover tooltip on every mark, values in text colour never in the series colour, direct labels only on the extreme and the last point, and `aria-label`s on every mark so values stay reachable by keyboard and screen reader. The method also calls for a table view behind a toggle on every card; it was built and then removed at the owner's request (Dec 2026) — `DataTable` is still in `Charts.tsx` and `ChartCard` would just need its `table` prop back. The data accent is the brand magenta `--viz-accent: #8b14a4` — the main purple `#6b0f8b` is too dark for the chart lightness band, and `#8b14a4` was validated against the status red with the skill's palette validator (CVD ΔE 21, normal 21.7, ≥ 3:1 on white). There is no dark mode, so no dark palette was selected. KPI tiles and bars deep-link into the list pages (`/software?category=…`, `/software?expiry=expired|30|90`; the asset list also accepts `typeId`, `ownerType`, `sector`); the list pages read those params once on mount to seed their filters. The by-type, by-sector, seat-utilization and new-assets-per-month cards were built then removed at the owner's request (Dec 2026) — the data is still in the payload (`byType`, `bySector`, `seats`) and the `BarList`/`Meter` primitives remain, so they're a few lines to bring back. There is no filter row: the one time-based card (new assets per month) was removed with the others, so the page always requests `months=12` and the `createdPerMonth` series simply goes unused client-side; `ColumnChart` stays in `Charts.tsx` for when a trend comes back.
 
@@ -153,7 +177,7 @@ We use **redirect flow** (`loginRedirect` + `handleRedirectPromise` in `main.tsx
 ### RBAC: flat `Permission` enum + array column on User
 `User.permissions Permission[]` (Postgres native array). The `Permission` enum lives in Prisma and is mirrored as a string union in `apps/web/src/auth/permissions.ts`. Current values: `PHYSICAL_ASSET_READ`, `PHYSICAL_ASSET_MANAGE`, `ASSET_TYPE_MANAGE`, `TASK_READ_OWN`, `TASK_READ_ALL`, `TASK_ASSIGN`, `TASK_MANAGE`, `SOFTWARE_ASSET_READ`, `SOFTWARE_ASSET_MANAGE`. **Adding a new resource family = one tiny additive migration** plus updating the mirror + `PERMISSION_CATALOGUE`. The `hasPermission()` helper centralizes implication rules (transitive, see the `IMPLIES` map on both sides) and the "admin = all" shortcut. We deliberately kept the catalogue flat rather than `{ resource, level }` rows because (a) task-style perms (`ASSIGN`, `READ_OWN` vs `READ_ALL`) don't fit a clean Read/Manage ladder, and (b) `Permission[]` is fully typed end-to-end with no join.
 
-Teams and users are **admin-only** (`AdminGuard`), not permission-gated — they're tenant configuration. Asset types are gated by `ASSET_TYPE_MANAGE` for writes, but *reading* types, field defs and templates only needs `PHYSICAL_ASSET_READ` because the asset form, filters and history panel need them. Listing teams needs any authenticated user (dropdowns). Row-level rules that a flat permission can't express (own tasks) live in the service, not the guard.
+Teams and users are **admin-only** (`AdminGuard`), not permission-gated — they're tenant configuration. One exception: a team's manager may change its `memberIds` (checked in `TeamsService.update`). Asset types are gated by `ASSET_TYPE_MANAGE` for writes, but *reading* types, field defs and templates only needs `PHYSICAL_ASSET_READ` because the asset form, filters and history panel need them. Listing teams needs any authenticated user (dropdowns). Row-level rules that a flat permission can't express (own tasks) live in the service, not the guard.
 
 ### UI language: French (Quebec)
 All user-facing strings in French, including backend error messages (they're shown verbatim in the UI) and `<html lang="fr-CA">` so screen readers and spell-checkers pick the right language. Translation source lives in `apps/web/src/lib/labels.ts` (`OWNER_TYPE_LABEL`, `SECTOR_LABEL`, `ASSET_FIELD_KIND_LABEL`, `ASSET_HISTORY_ACTION_LABEL`, `ASSET_TASK_STATUS_LABEL`, `RECURRENCE_UNIT_*`, `DUE_STATE_LABEL`, `ASSET_FIELD_LABEL`, `PERMISSION_CATALOGUE`) plus French-CA formatters (`formatPrice`, `formatDate`, `formatTimestampDay`, `formatDateTime`, `formatRecurrence`, `formatBytes`, `formatAssetValue`, `assigneeLabel`). Asset type labels come from the DB (`typeOptions(types)`), not from a static map. The CSV export duplicates the sector/owner labels server-side in `assets/csv-labels.ts`.
@@ -187,8 +211,8 @@ When adding new surfaces, preserve the dark-nav + bright-accent + royal-purple-C
 - **Destructive actions** go through `const confirm = useConfirm(); if (!(await confirm({ title, message?, confirmLabel? }))) return;` — never `window.confirm`. Title is the question, message says what is lost or what blocks the action; the cancel button gets focus and Escape cancels.
 - **Forms**: wrap controls in `<Field label=…>` — it links the label to the single child control via `htmlFor` (native inputs, plus `Combobox`/`DateInput` which opt in with a static `acceptsFieldId = true`), and wires `hint`/`error` through `aria-describedby`. Readers who can open a sheet but not edit it get the whole form in `<fieldset disabled className="fieldset-plain">` with no submit button (asset and software forms).
 - **Lists**: search inputs are local state passed through `useDebouncedValue` (300 ms) before touching the filters; rows are clickable (`table--clickable`, `onClick` → navigate) with `stopPropagation` on the actions cell; every page sets `usePageTitle('…')` so browser tabs read « Actifs physiques · Toast ».
-- Gate UI elements with `useAuth().hasPermission('X')`. Gate whole routes with `<RequirePermission permission="X">` / `<RequireAdmin>` from `auth/RouteGuards.tsx`. The nav in `AppShell` shows "Actifs physiques" for `PHYSICAL_ASSET_READ`, "Tâches" for `TASK_READ_OWN`, "Types d'actifs" for `ASSET_TYPE_MANAGE` and "Équipes" / "Utilisateurs" for admins only.
-- App-wide reference lists (asset types, teams, assignable users) come from the `*-context.tsx` providers in `lib/`, mounted in `App.tsx`. `AssigneesProvider` only fetches when the user holds `TASK_ASSIGN` (the endpoint is gated); everyone else gets an empty list and the UI falls back to read-only labels.
+- Gate UI elements with `useAuth().hasPermission('X')`. Gate whole routes with `<RequirePermission permission="X">` / `<RequireAdmin>` from `auth/RouteGuards.tsx`. The nav in `AppShell` shows "Actifs physiques" for `PHYSICAL_ASSET_READ`, "Tâches" for `useTaskAccess().canEnter`, "Types d'actifs" for `ASSET_TYPE_MANAGE` and "Utilisateurs" for admins only, and "Équipes" for admins and team managers.
+- App-wide reference lists (asset types, teams, assignable users) come from the `*-context.tsx` providers in `lib/`, mounted in `App.tsx`. `AssigneesProvider` only fetches when the user can assign at least some tasks (`TASK_ASSIGN` or a team's manager; the endpoint is gated); everyone else gets an empty list and the UI falls back to read-only labels.
 - Authenticated file downloads go through `downloadFile` / `openFile` in `api.ts` (fetch → Blob → anchor click), never through a bare `<a href="/api/…">` — the API has no cookie session.
 - Below 880 px the header collapses: tag and user block hide, a burger button toggles `.app-header__nav.is-open` (a dropdown panel that also carries the user name + Déconnexion) and the menu closes on route change. Desktop layout is untouched.
 - The nav shows "Actifs logiciels" for `SOFTWARE_ASSET_READ`; the index route redirects to `/assets`, else `/software`, else `/tasks` depending on what the user can see.
@@ -225,6 +249,7 @@ Go to https://entra.microsoft.com → **Identity** → **Applications** → **Ap
 - **Expose an API** tab → set Application ID URI to `api://<client-id>` → add scope `access_as_user` (admins and users can consent). Note: this URI is used by MSAL for the *scope string* (`api://<client-id>/access_as_user`), but the v2 access token's `aud` claim is the **bare client-ID GUID**, which is what `AZURE_API_AUDIENCE` must be set to.
 - **API permissions** tab → `Microsoft Graph` → `User.Read` (delegated) → Grant admin consent.
 - **Manifest** tab → set `"accessTokenAcceptedVersion": 2` (forces v2.0 JWTs that the backend strategy validates against `https://login.microsoftonline.com/<tenant>/v2.0`).
+- **E-mails (« Suivi rapide »)**, optional: **Certificates & secrets** → New client secret → `AZURE_CLIENT_SECRET`; pick the mailbox that sends (a shared mailbox is fine) → `MAIL_SENDER`. Then allow the app to send, preferably from that mailbox only, with Exchange Online PowerShell: `New-ServicePrincipal`, `New-ManagementScope` filtered on the mailbox, `New-ManagementRoleAssignment -Role "Application Mail.Send"` ([RBAC for Applications](https://learn.microsoft.com/exchange/permissions-exo/application-rbac)). The shortcut is the `Mail.Send` *application* permission with admin consent, but that lets the app send as **any** mailbox of the tenant, and it overrides the scoped role if both are present. The secret expires: renew it before then or the e-mails stop (the API log shows Microsoft's error).
 - Set `BOOTSTRAP_ADMIN_EMAILS` in `apps/api/.env` to your email so you can log in the first time and start admitting other users from `/admin/users`.
 
 ## Gotchas
@@ -290,7 +315,7 @@ npm run dev:api                # API only
 npm run dev:web                # web only
 npm run build                  # both apps
 npm run db:up / db:down        # Postgres container lifecycle
-# API env: UPLOADS_DIR (default ./uploads, git-ignored) and MAX_UPLOAD_MB (default 20)
+# API env: AZURE_CLIENT_SECRET + MAIL_SENDER (« Suivi rapide » e-mails, optional), UPLOADS_DIR (default ./uploads, git-ignored) and MAX_UPLOAD_MB (default 20)
 npm run db:logs                # tail Postgres logs
 npm run db:migrate             # prisma migrate dev
 npm run db:studio              # Prisma Studio
@@ -311,7 +336,7 @@ DELETE /api/users/:id                           → admin only
 
 GET    /api/teams                               → any authenticated user
 POST   /api/teams                               → admin only
-PATCH  /api/teams/:id                           → admin only
+PATCH  /api/teams/:id                           → admin; the team's manager for memberIds alone (name, managerId, memberIds, memberSelfAssign, showAssetInCalendar, defaultOwnerType)
 DELETE /api/teams/:id                           → admin only (409 if referenced)
 
 GET    /api/asset-types                         → PHYSICAL_ASSET_READ
@@ -327,7 +352,7 @@ POST   /api/asset-types/:id/task-templates      → ASSET_TYPE_MANAGE
 PATCH  /api/asset-types/task-templates/:id      → ASSET_TYPE_MANAGE
 DELETE /api/asset-types/task-templates/:id      → ASSET_TYPE_MANAGE
 
-GET    /api/assets?typeId=&active=&ownerType=&sector=&search=&page=&pageSize=  → PHYSICAL_ASSET_READ
+GET    /api/assets?typeId=&teamId=&withoutTeam=&active=&ownerType=&sector=&search=&page=&pageSize=  → PHYSICAL_ASSET_READ
 GET    /api/assets/export.csv?<same filters>    → PHYSICAL_ASSET_READ (UTF-8 BOM, `;`, Excel fr-CA)
 GET    /api/assets/:id                          → PHYSICAL_ASSET_READ
 GET    /api/assets/:id/history                  → PHYSICAL_ASSET_READ (newest-first, actor + task joined in)
@@ -336,7 +361,7 @@ PATCH  /api/assets/:id                          → PHYSICAL_ASSET_MANAGE
 DELETE /api/assets/:id                          → PHYSICAL_ASSET_MANAGE (soft delete; sets active=false)
 POST   /api/assets/:id/reactivate               → PHYSICAL_ASSET_MANAGE (sets active=true)
 
-GET    /api/software-assets?category=&licenseType=&active=&expired=&expiringWithinDays=&search=&page=&pageSize=
+GET    /api/software-assets?teamId=&withoutTeam=&category=&licenseType=&active=&expired=&expiringWithinDays=&search=&page=&pageSize=
                                                 → SOFTWARE_ASSET_READ (items carry _count.installations)
 GET    /api/software-assets/export.csv          → SOFTWARE_ASSET_READ
 GET    /api/software-assets/:id                 → SOFTWARE_ASSET_READ
@@ -358,6 +383,7 @@ POST   /api/assets/:assetId/attachments                      → PHYSICAL_ASSET_
 GET    /api/assets/:assetId/attachments/:id/download?inline=1 → PHYSICAL_ASSET_READ (streams the file)
 DELETE /api/assets/:assetId/attachments/:id                  → PHYSICAL_ASSET_MANAGE (file + row; audited)
 
+(asset-tasks: the permission below, or being the manager of the task's team; members of a team with `memberSelfAssign` can also list its tasks, take / hand back their own, and execute, annotate and read them)
 GET    /api/asset-tasks?status=&teamId=&typeId=&assigneeId=&mine=&overdue=&dueAfter=&dueBefore=&search=&page=&pageSize=
                                                 → TASK_READ_OWN (scoped to own without TASK_READ_ALL; default status=SCHEDULED)
 GET    /api/asset-tasks/assignees               → TASK_ASSIGN (users for the assign dropdown)
@@ -367,7 +393,7 @@ PATCH  /api/asset-tasks/:id                     → TASK_MANAGE (checklist: stri
 PATCH  /api/asset-tasks/:id/checklist/:itemId   → TASK_READ_OWN own task / TASK_ASSIGN any ({ done }; returns the item)
 PATCH  /api/asset-tasks/:id/assign              → TASK_ASSIGN ({ assigneeId | null } → TASK_ASSIGNED history row)
 DELETE /api/asset-tasks/:id                     → TASK_MANAGE (soft delete; sets active=false)
-POST   /api/asset-tasks/:id/transition          → TASK_READ_OWN own task / TASK_ASSIGN any ({ status, notes?, dueDate? })
+POST   /api/asset-tasks/:id/transition          → TASK_READ_OWN own task / TASK_ASSIGN any ({ status, notes?, dueDate?, followUp? })
 GET    /api/asset-tasks/:id/history             → TASK_READ_OWN own task / TASK_READ_ALL any
 
 GET    /api/asset-tasks/:id/notes                            → TASK_READ_OWN own task / TASK_READ_ALL any
@@ -388,9 +414,10 @@ DELETE /api/asset-tasks/:id/notes/:noteId                    → author, or TASK
 /software                  → SOFTWARE_ASSET_READ   list + filters (category, licence, expiry preset, active) + CSV export
 /software/new              → SOFTWARE_ASSET_MANAGE create form
 /software/:id/edit         → SOFTWARE_ASSET_READ   tabs: Informations (read-only without MANAGE; « Marquer renouvelée » in the header when a term is set) · Attributions · Pièces jointes · Historique
-/tasks                     → TASK_READ_OWN         calendar (default) / table of tasks across assets; notes composer in the day panel
+/tasks                     → TASK_READ_OWN or a self-serve team   calendar (default) / table of tasks across assets; notes composer in the day panel
 /admin/users               → admin                 admit users, toggle admin, assign permissions
-/admin/teams               → admin                 team CRUD
+/admin/teams               → admin or team manager team list (managers see only theirs) + create (admin)
+/admin/teams/:id           → admin or its manager  team settings, rename, delete (admin) / members only (manager)
 /admin/asset-types         → ASSET_TYPE_MANAGE     type list
 /admin/asset-types/:id     → ASSET_TYPE_MANAGE     custom fields + task templates for one type
 ```
@@ -398,7 +425,7 @@ DELETE /api/asset-tasks/:id/notes/:noteId                    → author, or TASK
 ## Known TODO / roadmap
 
 - **Employee model + FK** from `PhysicalAsset.ownerEmployee` (currently a free-text string)
-- **Task reminders** — due dates and overdue state exist, but nothing notifies anyone (no scheduler, no e-mail/Teams). A daily digest per team/assignee is the natural next step
+- **Task reminders** — due dates and overdue state exist, but nothing reminds anyone (`MailService` exists, but only « Suivi rapide » uses it). A daily digest per team/assignee is the natural next step
 - **Files in Azure Blob Storage** — currently local disk; reimplement `FileStorageService.save/open/remove`
 - **Voice memo transcription** — memos are stored as audio only; Azure Speech or Whisper could add a searchable transcript to `TaskNote.body`
 - **Tests + CI** — service logic is only covered by ad-hoc smoke scripts run during development

@@ -6,6 +6,7 @@ import {
   formatDateTime,
   formatSoftwareValue,
 } from '../lib/labels';
+import { useTeams } from '../lib/teams-context';
 import type { AssetHistoryActor, SoftwareHistoryEvent } from '../lib/types';
 
 function actorName(actor: AssetHistoryActor): string {
@@ -15,6 +16,7 @@ function actorName(actor: AssetHistoryActor): string {
 
 export function SoftwareHistoryPanel({ softwareId, refreshKey = 0 }: { softwareId: string; refreshKey?: number }) {
   const [events, setEvents] = useState<SoftwareHistoryEvent[] | null>(null);
+  const { byId: teamById } = useTeams();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -52,9 +54,9 @@ export function SoftwareHistoryPanel({ softwareId, refreshKey = 0 }: { softwareI
                     <li key={field}>
                       <span className="timeline__field">{SOFTWARE_FIELD_LABEL[field] ?? field}</span>
                       {' : '}
-                      <span className="timeline__from">{formatSoftwareValue(field, from)}</span>
+                      <span className="timeline__from">{formatSoftwareValue(field, from, teamById)}</span>
                       {' → '}
-                      <span className="timeline__to">{formatSoftwareValue(field, to)}</span>
+                      <span className="timeline__to">{formatSoftwareValue(field, to, teamById)}</span>
                     </li>
                   ))}
                 </ul>

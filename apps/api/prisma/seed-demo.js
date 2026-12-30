@@ -56,7 +56,7 @@ async function main() {
     { identifier: 'DEMO-SRV-01', type: 'SERVER', brand: 'Dell', model: 'PowerEdge R750', supplier: 'CDW', price: 1249900, ownerType: 'SECTOR', sector: 'INFORMATIQUE_BUREAU', serial: 'SRV7A2K9Q', label: 'Hyperviseur principal' },
     { identifier: 'DEMO-FW-01', type: 'FIREWALL', brand: 'Fortinet', model: 'FortiGate 100F', supplier: 'Insight', price: 389900, ownerType: 'SECTOR', sector: 'INFORMATIQUE_BUREAU', serial: 'FG100F3X1', label: 'Pare-feu siège' },
     { identifier: 'DEMO-CAM-EXP-02', type: 'CAMERA', brand: 'Axis', model: 'P3265-LVE', supplier: 'Anixter', price: 129900, ownerType: 'SECTOR', sector: 'EXPEDITION', serial: 'AX3265E77', label: 'Quai 2' },
-    { identifier: 'DEMO-PRN-PEINT-01', type: 'LABEL_PRINTER', brand: 'Zebra', model: 'ZT411', supplier: 'Barcodes Inc', price: 289900, ownerType: 'SECTOR', sector: 'PEINTURE', serial: 'ZT411P88', label: 'Étiquetage peinture' },
+    { identifier: 'DEMO-PRN-PEINT-01', type: 'LABEL_PRINTER', brand: 'Zebra', model: 'ZT411', supplier: 'Barcodes Inc', price: 289900, ownerType: 'SECTOR', sector: 'PEINTURE', serial: 'ZT411P88', team: maintenance, label: 'Étiquetage peinture' },
     { identifier: 'DEMO-LAP-042', type: 'COMPUTER', brand: 'Lenovo', model: 'ThinkPad T14 Gen 5', supplier: 'Lenovo', price: 189900, ownerType: 'EMPLOYEE', employee: 'Marie-Ève Tremblay', serial: 'PF4T14G5Z', label: null },
     { identifier: 'DEMO-WIFI-MONT-03', type: 'WIFI_TRANSMITTER', brand: 'Ubiquiti', model: 'U6 Enterprise', supplier: 'UI Store', price: 42900, ownerType: 'SECTOR', sector: 'MONTAGE_FENETRES', serial: 'U6E55A1', label: 'Montage fenêtres — plafond' },
   ];
@@ -67,6 +67,7 @@ async function main() {
       data: {
         identifier: a.identifier,
         typeId: pick(a.type),
+        teamId: (a.team ?? ti).id,
         brand: a.brand,
         model: a.model,
         purchaseDate: daysFromToday(-400 - Math.floor(Math.random() * 300)),
@@ -197,7 +198,7 @@ async function main() {
   for (const w of swSpec) {
     const row = await prisma.softwareAsset.create({
       data: {
-        name: w.name, publisher: w.publisher, version: w.version, category: w.category, licenseType: w.licenseType,
+        name: w.name, teamId: ti.id, publisher: w.publisher, version: w.version, category: w.category, licenseType: w.licenseType,
         seats: w.seats, licenseKey: w.key ?? null, purchaseDate: daysFromToday(-300), expiryDate: w.expiry === null ? null : daysFromToday(w.expiry),
         renewalInterval: w.term ? w.term[0] : null, renewalUnit: w.term ? w.term[1] : null, autoRenew: !!w.auto,
         priceCents: w.price, billingPeriod: w.billing, supplier: w.supplier, prextraInvoice: w.price ? `PX-${Math.floor(10000 + Math.random() * 89999)}` : null,

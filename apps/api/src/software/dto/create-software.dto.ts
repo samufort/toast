@@ -6,6 +6,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
   MinLength,
@@ -28,6 +29,9 @@ export class CreateSoftwareDto {
 
   @IsOptional() @IsString() @MaxLength(64)
   version?: string | null;
+
+  @IsUUID()
+  teamId!: string;
 
   @IsEnum(SoftwareCategory)
   category!: SoftwareCategory;

@@ -6,9 +6,11 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import {
   BillingPeriod,
@@ -19,7 +21,7 @@ import {
   SoftwareCategory,
 } from '@prisma/client';
 
-/** Every field of CreateSoftwareDto, optional. Null clears a nullable column. */
+/** Every field of CreateSoftwareDto, optional. Null clears a nullable column, except the team. */
 export class UpdateSoftwareDto {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(128)
   name?: string;
@@ -29,6 +31,10 @@ export class UpdateSoftwareDto {
 
   @IsOptional() @IsString() @MaxLength(64)
   version?: string | null;
+
+  /** A licence can change team but not lose it, hence no IsOptional (it lets null through). */
+  @ValidateIf((_, value) => value !== undefined) @IsUUID()
+  teamId?: string;
 
   @IsOptional() @IsEnum(SoftwareCategory)
   category?: SoftwareCategory;

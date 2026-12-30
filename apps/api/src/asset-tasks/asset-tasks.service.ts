@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -10,8 +11,9 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { hasPermission, type AuthUser } from '../auth/permissions';
+import type { AuthUser } from '../auth/permissions';
 import { normalizeChecklist } from '../asset-types/checklist.shared';
+import { MailService, type MailResult } from '../mail/mail.service';
 import {
   addRecurrence,
   normalizeRecurrence,
@@ -23,6 +25,8 @@ import { CreateAssetTaskDto } from './dto/create-asset-task.dto';
 import { ListAssetTasksDto } from './dto/list-asset-tasks.dto';
 import { TransitionAssetTaskDto } from './dto/transition-asset-task.dto';
 import { UpdateAssetTaskDto } from './dto/update-asset-task.dto';
+import { FollowUpService } from './follow-up.service';
+import { TaskAccess, whereTaskTeam, type TaskRef } from './task-access';
 
 function statusToAction(status: AssetTaskStatus): AssetHistoryAction {
   switch (status) {
@@ -57,9 +61,13 @@ const CHECKLIST_ITEM_SELECT = {
   doneBy: ASSIGNEE_SELECT,
 } satisfies Prisma.TaskChecklistItemSelect;
 
-/** Every task read returns the assignee slice so the UI never needs a user lookup. */
+/**
+ * Every task read returns the assignee slice so the UI never needs a user
+ * lookup, and the asset's team because it applies when the task has none.
+ */
 const TASK_INCLUDE = {
   assignee: ASSIGNEE_SELECT,
+  asset: { select: { teamId: true } },
   checklist: { select: CHECKLIST_ITEM_SELECT, orderBy: { order: 'asc' } },
   _count: { select: { notes: true } },
 } satisfies Prisma.AssetTaskInclude;
@@ -68,7 +76,15 @@ const TASK_INCLUDE = {
 const TASK_LIST_INCLUDE = {
   ...TASK_INCLUDE,
   asset: {
-    select: { id: true, identifier: true, typeId: true, brand: true, model: true },
+    select: {
+      id: true,
+      identifier: true,
+      label: true,
+      typeId: true,
+      teamId: true,
+      brand: true,
+      model: true,
+    },
   },
 } satisfies Prisma.AssetTaskInclude;
 
@@ -100,7 +116,11 @@ function checklistRewrite(
 
 @Injectable()
 export class AssetTasksService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly followUps: FollowUpService,
+    private readonly mail: MailService,
+  ) {}
 
   async listForAsset(assetId: string): Promise<TaskWithAssignee[]> {
     await this.assertAssetExists(assetId);
@@ -115,22 +135,24 @@ export class AssetTasksService {
    * Cross-asset task list for the "Tâches" page. Only active tasks on active
    * assets; defaults to SCHEDULED when no status filter is given so the page
    * opens on actionable work. Callers without TASK_READ_ALL only ever see
-   * their own tasks, whatever filters they pass.
+   * their own tasks and those of their self-serve teams, whatever filters they pass.
    */
   async list(filters: ListAssetTasksDto, actor: AuthUser) {
+    const access = await TaskAccess.load(this.prisma, actor);
+    if (!access.canEnter) throw new ForbiddenException('Permission insuffisante.');
+
+    const and: Prisma.AssetTaskWhereInput[] = [access.where()];
     const where: Prisma.AssetTaskWhereInput = {
       active: true,
       asset: { active: true },
       status: filters.status ?? AssetTaskStatus.SCHEDULED,
+      AND: and,
     };
-    if (filters.teamId) where.teamId = filters.teamId;
+    if (filters.teamId) and.push(whereTaskTeam([filters.teamId]));
     if (filters.typeId) where.asset = { active: true, typeId: filters.typeId };
 
-    if (!hasPermission(actor, 'TASK_READ_ALL') || filters.mine) {
-      where.assigneeId = actor.id;
-    } else if (filters.assigneeId) {
-      where.assigneeId = filters.assigneeId;
-    }
+    if (filters.mine) where.assigneeId = actor.id;
+    else if (filters.assigneeId) where.assigneeId = filters.assigneeId;
 
     const due: Prisma.DateTimeNullableFilter = {};
     if (filters.overdue) {
@@ -146,6 +168,7 @@ export class AssetTasksService {
       where.OR = [
         { name: { contains: s, mode: 'insensitive' } },
         { asset: { identifier: { contains: s, mode: 'insensitive' } } },
+        { asset: { label: { contains: s, mode: 'insensitive' } } },
       ];
     }
 
@@ -168,7 +191,9 @@ export class AssetTasksService {
   }
 
   /** Users that can be picked as assignee. Admitted users only (any row is admitted). */
-  listAssignees() {
+  async listAssignees(actor: AuthUser) {
+    const access = await TaskAccess.load(this.prisma, actor);
+    if (!access.canListAssignees) throw new ForbiddenException('Permission insuffisante.');
     return this.prisma.user.findMany({
       select: { id: true, email: true, displayName: true },
       orderBy: [{ displayName: 'asc' }, { email: 'asc' }],
@@ -180,7 +205,7 @@ export class AssetTasksService {
     dto: CreateAssetTaskDto,
     actor: AuthUser,
   ): Promise<TaskWithAssignee> {
-    await this.assertAssetExists(assetId);
+    const asset = await this.assertAssetExists(assetId);
 
     let name = dto.name?.trim();
     let description = dto.description?.trim() || null;
@@ -214,6 +239,8 @@ export class AssetTasksService {
       );
     }
     if (teamId) await this.assertTeamExists(teamId);
+    const access = await TaskAccess.load(this.prisma, actor);
+    this.assertCanManage(access, { teamId, assigneeId: null, asset });
     const assigneeId = dto.assigneeId ?? null;
     const assignee = assigneeId ? await this.getAssignee(assigneeId) : null;
     const rec = normalizeRecurrence(intervalSource, unitSource);
@@ -268,9 +295,15 @@ export class AssetTasksService {
     });
   }
 
-  async update(id: string, dto: UpdateAssetTaskDto): Promise<TaskWithAssignee> {
+  async update(id: string, dto: UpdateAssetTaskDto, actor: AuthUser): Promise<TaskWithAssignee> {
     const existing = await this.get(id);
+    const access = await TaskAccess.load(this.prisma, actor);
+    this.assertCanManage(access, existing);
     if (dto.teamId) await this.assertTeamExists(dto.teamId);
+    if (dto.teamId !== undefined) {
+      // Handing the task to a team also takes rights on that team's tasks.
+      this.assertCanManage(access, { ...existing, teamId: dto.teamId });
+    }
     const interval =
       dto.recurrenceInterval === undefined
         ? existing.recurrenceInterval
@@ -308,9 +341,16 @@ export class AssetTasksService {
     });
   }
 
-  /** (Re)assign a task. Audited as TASK_ASSIGNED with the names in `changes`. */
+  /**
+   * (Re)assign a task, or take / hand back one's own in a self-serve team.
+   * Audited as TASK_ASSIGNED with the names in `changes`.
+   */
   async assign(id: string, dto: AssignAssetTaskDto, actor: AuthUser): Promise<TaskWithAssignee> {
     const existing = await this.get(id);
+    const access = await TaskAccess.load(this.prisma, actor);
+    if (!access.canAssignTo(existing, dto.assigneeId ?? null)) {
+      throw new ForbiddenException('Vous ne pouvez pas assigner cette tâche.');
+    }
     if (!existing.active) {
       throw new BadRequestException('Cette tâche a été retirée et ne peut plus être assignée.');
     }
@@ -318,11 +358,15 @@ export class AssetTasksService {
     if ((existing.assigneeId ?? null) === (next?.id ?? null)) return existing;
 
     return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.assetTask.update({
-        where: { id },
+      // Conditional on the assignee we checked: two colleagues may take the same task at once.
+      const { count } = await tx.assetTask.updateMany({
+        where: { id, assigneeId: existing.assigneeId },
         data: { assigneeId: next?.id ?? null },
-        include: TASK_INCLUDE,
       });
+      if (count === 0) {
+        throw new ConflictException('L’assignation vient de changer. Actualisez la page.');
+      }
+      const updated = await tx.assetTask.findUniqueOrThrow({ where: { id }, include: TASK_INCLUDE });
       await tx.assetHistory.create({
         data: {
           assetId: existing.assetId,
@@ -338,8 +382,9 @@ export class AssetTasksService {
     });
   }
 
-  async deactivate(id: string): Promise<{ id: string }> {
-    await this.get(id);
+  async deactivate(id: string, actor: AuthUser): Promise<{ id: string }> {
+    const existing = await this.get(id);
+    this.assertCanManage(await TaskAccess.load(this.prisma, actor), existing);
     await this.prisma.assetTask.update({
       where: { id },
       data: { active: false },
@@ -349,7 +394,8 @@ export class AssetTasksService {
 
   /**
    * Status transitions. Anyone with TASK_ASSIGN may transition any task; a
-   * TASK_READ_OWN holder may only transition tasks assigned to them.
+   * TASK_READ_OWN holder may only transition tasks assigned to them. A
+   * team's manager and members add to that on its tasks (see TaskAccess).
    *
    * The audit row always records the *requested* action (TASK_DONE even when
    * a recurring task is immediately re-armed), with the deadline move in
@@ -364,21 +410,32 @@ export class AssetTasksService {
    * DONE requires every checklist action to be ticked. The completed list goes
    * into the history row, and the ticks are cleared whenever a new occurrence
    * starts (recurring task re-armed, or a DONE task planned again).
+   *
+   * With `followUp` (DONE only), the team's manager is e-mailed once the
+   * execution is committed: a mail failure is reported, never rolled back into
+   * a lost execution.
    */
   async transition(
     id: string,
     dto: TransitionAssetTaskDto,
     actor: AuthUser,
-  ): Promise<TaskWithAssignee> {
+  ): Promise<TaskWithAssignee & { followUp?: MailResult }> {
     const existing = await this.get(id);
-    this.assertCanAct(existing, actor);
+    const access = await TaskAccess.load(this.prisma, actor);
+    if (!access.canAct(existing)) {
+      throw new ForbiddenException('Vous ne pouvez pas agir sur cette tâche.');
+    }
     if (!existing.active) {
       throw new BadRequestException(
         'Cette tâche a été retirée et ne peut plus être transitionnée.',
       );
     }
+    if (dto.followUp && dto.status !== AssetTaskStatus.DONE) {
+      throw new BadRequestException('Le suivi rapide accompagne seulement une tâche effectuée.');
+    }
     const action = statusToAction(dto.status);
     const notes = dto.notes?.trim() || null;
+    const prepared = dto.followUp ? await this.followUps.prepare(existing, notes, actor) : null;
     const recurring = existing.recurrenceInterval !== null && existing.recurrenceUnit !== null;
 
     const data: Prisma.AssetTaskUpdateInput = { status: dto.status };
@@ -404,12 +461,14 @@ export class AssetTasksService {
 
     data.dueDate = nextDue;
 
+    const changes = dueDateDiff(existing.dueDate, nextDue);
+    if (prepared) changes.followUp = { from: null, to: prepared.managerName };
+
     const startsNewOccurrence =
       data.status === AssetTaskStatus.SCHEDULED &&
       (dto.status === AssetTaskStatus.DONE || existing.status === AssetTaskStatus.DONE);
 
-    return this.prisma.$transaction(async (tx) => {
-      const changes = dueDateDiff(existing.dueDate, nextDue);
+    const { updated, event } = await this.prisma.$transaction(async (tx) => {
       if (dto.status === AssetTaskStatus.DONE) {
         // Read inside the transaction: ticks may have moved since `existing`.
         const items = await tx.taskChecklistItem.findMany({
@@ -435,7 +494,7 @@ export class AssetTasksService {
         });
       }
       const updated = await tx.assetTask.update({ where: { id }, data, include: TASK_INCLUDE });
-      await tx.assetHistory.create({
+      const event = await tx.assetHistory.create({
         data: {
           assetId: existing.assetId,
           actorId: actor.id,
@@ -445,18 +504,29 @@ export class AssetTasksService {
           notes,
         },
       });
-      return updated;
+      return { updated, event };
     });
+    if (!prepared) return updated;
+
+    const followUp = await this.mail.send(prepared.mail);
+    if (followUp !== 'SENT') {
+      changes.followUp = { from: null, to: `${prepared.managerName} (courriel non envoyé)` };
+      await this.prisma.assetHistory.update({ where: { id: event.id }, data: { changes } });
+    }
+    return { ...updated, followUp };
   }
 
   /**
-   * Tick or untick one action. Same rights as a transition (TASK_ASSIGN, or the
-   * assignee). Not mirrored in AssetHistory: who/when lives on the item, and the
-   * TASK_DONE row records the completed list.
+   * Tick or untick one action. Same rights as a transition (see TaskAccess).
+   * Not mirrored in AssetHistory: who/when lives on the item, and the TASK_DONE
+   * row records the completed list.
    */
   async toggleChecklistItem(id: string, itemId: string, done: boolean, actor: AuthUser) {
     const task = await this.get(id);
-    this.assertCanAct(task, actor);
+    const access = await TaskAccess.load(this.prisma, actor);
+    if (!access.canAct(task)) {
+      throw new ForbiddenException('Vous ne pouvez pas agir sur cette tâche.');
+    }
     const item = task.checklist.find((i) => i.id === itemId);
     if (!item) throw new NotFoundException(`Action ${itemId} introuvable.`);
     if (!task.active || task.status !== AssetTaskStatus.SCHEDULED) {
@@ -475,7 +545,10 @@ export class AssetTasksService {
 
   async listHistory(id: string, actor: AuthUser) {
     const task = await this.get(id);
-    this.assertCanSee(task, actor);
+    const access = await TaskAccess.load(this.prisma, actor);
+    if (!access.canRead(task)) {
+      throw new ForbiddenException('Vous ne pouvez pas consulter cette tâche.');
+    }
     return this.prisma.assetHistory.findMany({
       where: { taskId: id },
       orderBy: { createdAt: 'desc' },
@@ -494,21 +567,9 @@ export class AssetTasksService {
     return found;
   }
 
-  /** TASK_ASSIGN acts on anything; otherwise only the assignee may act. */
-  private assertCanAct(task: TaskWithAssignee, actor: AuthUser): void {
-    if (hasPermission(actor, 'TASK_ASSIGN')) return;
-    if (task.assigneeId === actor.id) return;
-    throw new ForbiddenException(
-      'Vous ne pouvez agir que sur les tâches qui vous sont assignées.',
-    );
-  }
-
-  private assertCanSee(task: TaskWithAssignee, actor: AuthUser): void {
-    if (hasPermission(actor, 'TASK_READ_ALL')) return;
-    if (task.assigneeId === actor.id) return;
-    throw new ForbiddenException(
-      'Vous ne pouvez consulter que les tâches qui vous sont assignées.',
-    );
+  private assertCanManage(access: TaskAccess, task: TaskRef): void {
+    if (access.canManage(task)) return;
+    throw new ForbiddenException('Vous ne pouvez pas gérer les tâches de cette équipe.');
   }
 
   private async getAssignee(userId: string) {
@@ -520,12 +581,13 @@ export class AssetTasksService {
     return found;
   }
 
-  private async assertAssetExists(id: string): Promise<void> {
+  private async assertAssetExists(id: string): Promise<{ teamId: string | null }> {
     const found = await this.prisma.physicalAsset.findUnique({
       where: { id },
-      select: { id: true },
+      select: { teamId: true },
     });
     if (!found) throw new NotFoundException(`Actif ${id} introuvable.`);
+    return found;
   }
 
   private async assertTeamExists(teamId: string): Promise<void> {

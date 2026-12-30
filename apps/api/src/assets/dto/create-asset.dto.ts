@@ -22,6 +22,9 @@ export class CreateAssetDto {
   @IsUUID()
   typeId!: string;
 
+  @IsUUID()
+  teamId!: string;
+
   @IsString()
   @MinLength(1)
   @MaxLength(128)

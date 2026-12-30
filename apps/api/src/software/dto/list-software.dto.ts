@@ -5,6 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -14,6 +15,15 @@ import { LicenseType, SoftwareCategory } from '@prisma/client';
 export class ListSoftwareDto {
   @IsOptional() @IsEnum(SoftwareCategory)
   category?: SoftwareCategory;
+
+  @IsOptional() @IsUUID()
+  teamId?: string;
+
+  /** Only licences that predate teams and were never linked to one. */
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  withoutTeam?: boolean;
 
   @IsOptional() @IsEnum(LicenseType)
   licenseType?: LicenseType;
