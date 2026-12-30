@@ -131,6 +131,7 @@ model User {
   assignedTasks    AssetTask[]     @relation("AssetTaskAssignee")
   uploads          AssetAttachment[] @relation("AssetAttachmentUploader")
   taskNotes        TaskNote[]      @relation("TaskNoteAuthor")
+  checkedTaskItems TaskChecklistItem[] @relation("TaskChecklistItemDoneBy")
   createdSoftware  SoftwareAsset[] @relation("SoftwareAssetCreator")
   softwareHistory  SoftwareAssetHistory[] @relation("SoftwareHistoryActor")
 
@@ -268,6 +269,9 @@ model AssetTypeTaskTemplate {
   /// Structured recurrence — both null means a one-off (no schedule).
   recurrenceInterval  Int?
   recurrenceUnit      RecurrenceUnit?
+  /// Ordered labels of the actions to tick off while executing the task.
+  /// Copied into TaskChecklistItem rows on activation.
+  checklist           String[]        @default([])
   order               Int             @default(0)
 
   tasks               AssetTask[]
@@ -310,6 +314,7 @@ model AssetTask {
 
   history             AssetHistory[]
   notes               TaskNote[]
+  checklist           TaskChecklistItem[]
 
   createdAt           DateTime               @default(now())
   updatedAt           DateTime               @updatedAt
@@ -320,6 +325,24 @@ model AssetTask {
   @@index([assigneeId])
   @@index([status])
   @@index([active, status, dueDate])
+}
+
+/// One action to tick off while executing an AssetTask. The ticks belong to the
+/// current occurrence: they are cleared when a recurring task is re-armed (the
+/// completed list is kept in the TASK_DONE history row).
+model TaskChecklistItem {
+  id       String    @id @default(uuid())
+  taskId   String
+  task     AssetTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label    String
+  order    Int       @default(0)
+  /// Null = not done yet.
+  doneAt   DateTime?
+  doneById String?
+  doneBy   User?     @relation("TaskChecklistItemDoneBy", fields: [doneById], references: [id], onDelete: SetNull)
+
+  @@index([taskId, order])
+  @@index([doneById])
 }
 
 /// A file attached to a PhysicalAsset (invoice, photo, manual…). The bytes

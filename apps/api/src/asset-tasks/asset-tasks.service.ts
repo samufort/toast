@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { hasPermission, type AuthUser } from '../auth/permissions';
+import { normalizeChecklist } from '../asset-types/checklist.shared';
 import {
   addRecurrence,
   normalizeRecurrence,
@@ -49,9 +50,17 @@ const ASSIGNEE_SELECT = {
   select: { id: true, email: true, displayName: true },
 } satisfies Prisma.UserDefaultArgs;
 
+const CHECKLIST_ITEM_SELECT = {
+  id: true,
+  label: true,
+  doneAt: true,
+  doneBy: ASSIGNEE_SELECT,
+} satisfies Prisma.TaskChecklistItemSelect;
+
 /** Every task read returns the assignee slice so the UI never needs a user lookup. */
 const TASK_INCLUDE = {
   assignee: ASSIGNEE_SELECT,
+  checklist: { select: CHECKLIST_ITEM_SELECT, orderBy: { order: 'asc' } },
   _count: { select: { notes: true } },
 } satisfies Prisma.AssetTaskInclude;
 
@@ -67,6 +76,26 @@ export type TaskWithAssignee = Prisma.AssetTaskGetPayload<{ include: typeof TASK
 
 function assigneeName(u: { displayName: string | null; email: string } | null): string | null {
   return u ? u.displayName ?? u.email : null;
+}
+
+/**
+ * Nested write turning the current checklist into `labels`. Each label claims the
+ * first unclaimed item with the same text, which keeps its tick; the rest is
+ * created unticked or deleted.
+ */
+function checklistRewrite(
+  current: { id: string; label: string }[],
+  labels: string[],
+): Prisma.TaskChecklistItemUpdateManyWithoutTaskNestedInput {
+  const unclaimed = [...current];
+  const create: { label: string; order: number }[] = [];
+  const update: { where: { id: string }; data: { order: number } }[] = [];
+  labels.forEach((label, order) => {
+    const at = unclaimed.findIndex((i) => i.label === label);
+    if (at === -1) create.push({ label, order });
+    else update.push({ where: { id: unclaimed.splice(at, 1)[0].id }, data: { order } });
+  });
+  return { deleteMany: { id: { in: unclaimed.map((i) => i.id) } }, update, create };
 }
 
 @Injectable()
@@ -158,6 +187,7 @@ export class AssetTasksService {
     let teamId: string | null = dto.teamId ?? null;
     let intervalSource = dto.recurrenceInterval;
     let unitSource = dto.recurrenceUnit;
+    let checklist = normalizeChecklist(dto.checklist);
     let templateId: string | null = null;
 
     if (dto.templateId) {
@@ -175,6 +205,7 @@ export class AssetTasksService {
         dto.recurrenceInterval === undefined ? tpl.recurrenceInterval : intervalSource;
       unitSource =
         dto.recurrenceUnit === undefined ? tpl.recurrenceUnit : unitSource;
+      checklist = dto.checklist === undefined ? tpl.checklist : checklist;
     }
 
     if (!name) {
@@ -209,6 +240,7 @@ export class AssetTasksService {
           recurrenceUnit: rec.unit,
           dueDate,
           status: AssetTaskStatus.SCHEDULED,
+          checklist: { create: checklist.map((label, order) => ({ label, order })) },
         },
         include: TASK_INCLUDE,
       });
@@ -246,10 +278,18 @@ export class AssetTasksService {
     const unit =
       dto.recurrenceUnit === undefined ? existing.recurrenceUnit : dto.recurrenceUnit;
     const rec = normalizeRecurrence(interval, unit);
+    if (dto.checklist && existing.status === AssetTaskStatus.DONE) {
+      throw new BadRequestException(
+        'Cette tâche est déjà effectuée. Planifiez-la de nouveau pour modifier sa liste d’actions.',
+      );
+    }
     return this.prisma.assetTask.update({
       where: { id },
       include: TASK_INCLUDE,
       data: {
+        checklist: dto.checklist
+          ? checklistRewrite(existing.checklist, normalizeChecklist(dto.checklist))
+          : undefined,
         name: dto.name?.trim() ?? undefined,
         description:
           dto.description === undefined
@@ -320,6 +360,10 @@ export class AssetTasksService {
    * - DONE on a recurring task: lastDoneAt = now, dueDate = today + period
    *   (or the explicit `dueDate`), and status stays SCHEDULED.
    * - CANCELLED: status CANCELLED; deadline untouched.
+   *
+   * DONE requires every checklist action to be ticked. The completed list goes
+   * into the history row, and the ticks are cleared whenever a new occurrence
+   * starts (recurring task re-armed, or a DONE task planned again).
    */
   async transition(
     id: string,
@@ -360,7 +404,36 @@ export class AssetTasksService {
 
     data.dueDate = nextDue;
 
+    const startsNewOccurrence =
+      data.status === AssetTaskStatus.SCHEDULED &&
+      (dto.status === AssetTaskStatus.DONE || existing.status === AssetTaskStatus.DONE);
+
     return this.prisma.$transaction(async (tx) => {
+      const changes = dueDateDiff(existing.dueDate, nextDue);
+      if (dto.status === AssetTaskStatus.DONE) {
+        // Read inside the transaction: ticks may have moved since `existing`.
+        const items = await tx.taskChecklistItem.findMany({
+          where: { taskId: id },
+          orderBy: { order: 'asc' },
+        });
+        const remaining = items.filter((i) => !i.doneAt).length;
+        if (remaining > 0) {
+          throw new BadRequestException(
+            remaining === 1
+              ? 'Il reste 1 action à cocher avant de marquer la tâche effectuée.'
+              : `Il reste ${remaining} actions à cocher avant de marquer la tâche effectuée.`,
+          );
+        }
+        if (items.length > 0) {
+          changes.checklist = { from: null, to: items.map((i) => i.label).join(' · ') };
+        }
+      }
+      if (startsNewOccurrence) {
+        await tx.taskChecklistItem.updateMany({
+          where: { taskId: id },
+          data: { doneAt: null, doneById: null },
+        });
+      }
       const updated = await tx.assetTask.update({ where: { id }, data, include: TASK_INCLUDE });
       await tx.assetHistory.create({
         data: {
@@ -368,11 +441,35 @@ export class AssetTasksService {
           actorId: actor.id,
           action,
           taskId: id,
-          changes: dueDateDiff(existing.dueDate, nextDue),
+          changes,
           notes,
         },
       });
       return updated;
+    });
+  }
+
+  /**
+   * Tick or untick one action. Same rights as a transition (TASK_ASSIGN, or the
+   * assignee). Not mirrored in AssetHistory: who/when lives on the item, and the
+   * TASK_DONE row records the completed list.
+   */
+  async toggleChecklistItem(id: string, itemId: string, done: boolean, actor: AuthUser) {
+    const task = await this.get(id);
+    this.assertCanAct(task, actor);
+    const item = task.checklist.find((i) => i.id === itemId);
+    if (!item) throw new NotFoundException(`Action ${itemId} introuvable.`);
+    if (!task.active || task.status !== AssetTaskStatus.SCHEDULED) {
+      throw new BadRequestException(
+        'Seules les actions d’une tâche planifiée peuvent être cochées ou décochées.',
+      );
+    }
+    // Already in the requested state: keep the original author and time.
+    if ((item.doneAt !== null) === done) return item;
+    return this.prisma.taskChecklistItem.update({
+      where: { id: itemId },
+      data: { doneAt: done ? new Date() : null, doneById: done ? actor.id : null },
+      select: CHECKLIST_ITEM_SELECT,
     });
   }
 
