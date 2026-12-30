@@ -1,16 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import {
-  createUser,
-  deleteUser,
-  listUsers,
-  updateUser,
-  type ManagedUser,
-} from '@/shared/api/api';
+import { createUser, deleteUser, listUsers, updateUser } from '@/shared/api/api';
 import { PERMISSION_CATALOGUE, formatDate } from '@/shared/labels';
 import { useAuth } from '@/features/auth';
-import type { Permission } from '@abritek/toast-shared';
 import { useConfirm } from '@/shared/ui/confirm-context';
 import { usePageTitle } from '@/shared/hooks';
+import type { ManagedUser, Permission } from '@abritek/toast-shared';
 
 export function AdminUsersPage() {
   const { user: me } = useAuth();

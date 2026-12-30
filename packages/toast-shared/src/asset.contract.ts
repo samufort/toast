@@ -1,7 +1,6 @@
 import type { CustomFields } from './asset-type.contract.js';
 
 export const OWNER_TYPES = ['EMPLOYEE', 'SECTOR'] as const;
-
 export type OwnerType = (typeof OWNER_TYPES)[number];
 
 export const SECTORS = [
@@ -19,7 +18,6 @@ export const SECTORS = [
   'INFORMATIQUE_BUREAU',
   'ROTOX',
 ] as const;
-
 export type Sector = (typeof SECTORS)[number];
 
 export type PhysicalAsset = {
@@ -48,7 +46,22 @@ export type PhysicalAsset = {
   updatedAt: string;
 };
 
-export type AssetPayload = Omit<PhysicalAsset, 'id' | 'active' | 'createdAt' | 'updatedAt'>;
+type AssetOptionalField =
+  | 'ownerEmployee'
+  | 'ownerSector'
+  | 'warrantyEndDate'
+  | 'prextraInvoice'
+  | 'serialNumber'
+  | 'label'
+  | 'customFields';
+
+export type AssetPayload = Omit<
+  PhysicalAsset,
+  'id' | 'active' | 'createdAt' | 'updatedAt' | AssetOptionalField
+> &
+  Partial<Pick<PhysicalAsset, AssetOptionalField>>;
+
+export type AssetUpdatePayload = Partial<AssetPayload>;
 
 export type ListResult = {
   items: PhysicalAsset[];
@@ -81,7 +94,6 @@ export const ASSET_HISTORY_ACTIONS = [
   'TASK_NOTE_ADDED',
   'TASK_NOTE_REMOVED',
 ] as const;
-
 export type AssetHistoryAction = (typeof ASSET_HISTORY_ACTIONS)[number];
 
 /** Slice of a User that task endpoints embed as `assignee`. */

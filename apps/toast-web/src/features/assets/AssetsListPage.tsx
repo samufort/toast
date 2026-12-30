@@ -14,12 +14,6 @@ import {
   formatPrice,
   typeOptions,
 } from '@/shared/labels';
-import {
-  type ListFilters,
-  type ListResult,
-  type OwnerType,
-  type Sector,
-} from '@abritek/toast-shared';
 import { Badge } from '@/shared/ui/Badge';
 import { Combobox } from '@/shared/ui/Combobox';
 import { useAuth } from '@/features/auth';
@@ -27,6 +21,7 @@ import { useAssetTypes } from '@/features/asset-types';
 import { useToast } from '@/shared/ui/toast-context';
 import { useDebouncedValue, usePageTitle } from '@/shared/hooks';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import type { ListFilters, ListResult, OwnerType, Sector } from '@abritek/toast-shared';
 
 const PAGE_SIZE = 25;
 

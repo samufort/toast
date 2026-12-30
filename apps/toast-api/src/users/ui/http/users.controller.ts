@@ -12,10 +12,10 @@ import {
 } from '@nestjs/common';
 import { AdminGuard } from '../../../shared/ui/http/admin.guard';
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
-import type { AuthUser } from '@abritek/toast-shared';
 import { UsersService } from '../../application/users.service';
 import { CreateUserBody } from './create-user.body';
 import { UpdateUserBody } from './update-user.body';
+import type { AuthUser } from '@abritek/toast-shared';
 
 @UseGuards(AdminGuard)
 @Controller('users')

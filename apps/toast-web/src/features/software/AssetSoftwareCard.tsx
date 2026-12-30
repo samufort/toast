@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { listSoftwareForAsset } from '@/shared/api/api';
 import { LICENSE_TYPE_LABEL, SOFTWARE_CATEGORY_LABEL, formatDate } from '@/shared/labels';
-import type { DeviceSoftware } from '@abritek/toast-shared';
 import { ExpiryBadge } from './ExpiryBadge';
+import type { DeviceSoftware } from '@abritek/toast-shared';
 
 /** Read-only list of the software registered on one device. Managed from the software side. */
 export function AssetSoftwareCard({ assetId }: { assetId: string }) {

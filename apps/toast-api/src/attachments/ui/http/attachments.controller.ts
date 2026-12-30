@@ -14,9 +14,9 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { Permission } from '@prisma/client';
 import type { Response } from 'express';
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
-import type { AuthUser } from '@abritek/toast-shared';
 import { RequirePermission } from '../../../shared/ui/http/permissions.decorator';
 import { AttachmentsService, type AttachmentOwner } from '../../application/attachments.service';
+import type { AuthUser } from '@abritek/toast-shared';
 
 const UPLOAD = FileInterceptor('file', { limits: { fileSize: 50 * 1024 * 1024 } });
 

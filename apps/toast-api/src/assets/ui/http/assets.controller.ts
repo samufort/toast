@@ -14,12 +14,12 @@ import {
 import type { Response } from 'express';
 import { Permission } from '@prisma/client';
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
-import type { AuthUser } from '@abritek/toast-shared';
 import { RequirePermission } from '../../../shared/ui/http/permissions.decorator';
 import { AssetsService } from '../../application/assets.service';
 import { CreateAssetBody } from './create-asset.body';
 import { ListAssetsQuery } from './list-assets.query';
 import { UpdateAssetBody } from './update-asset.body';
+import type { AuthUser } from '@abritek/toast-shared';
 
 @Controller('assets')
 export class AssetsController {

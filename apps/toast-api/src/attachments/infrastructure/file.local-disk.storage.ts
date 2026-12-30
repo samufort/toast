@@ -1,3 +1,4 @@
+import type { FileStorage, StoredFile, UploadedFile } from '../application/ports/file-storage.port';
 import {
   BadRequestException,
   Injectable,
@@ -45,27 +46,9 @@ const ALLOWED_MIME = new Set<string>([
   'message/rfc822',
 ]);
 
-export type UploadedFile = {
-  originalname: string;
-  mimetype: string;
-  size: number;
-  buffer: Buffer;
-};
-
-export type StoredFile = {
-  fileName: string;
-  mimeType: string;
-  sizeBytes: number;
-  storageKey: string;
-};
-
-/**
- * Local-disk blob store under UPLOADS_DIR. Owns validation (size, MIME,
- * file-name hygiene) and path safety; callers own the DB rows and audit.
- * Swapping to Azure Blob later means reimplementing save/open/remove here.
- */
+/** Local-disk blob store under UPLOADS_DIR. An Azure Blob adapter would replace this class. */
 @Injectable()
-export class FileStorageService {
+export class LocalDiskFileStorage implements FileStorage {
   private readonly root: string;
   readonly maxBytes: number;
 
@@ -75,7 +58,6 @@ export class FileStorageService {
     this.maxBytes = Number(config.get('MAX_UPLOAD_MB', 20)) * 1024 * 1024;
   }
 
-  /** Throws the French 400/413 the UI expects; returns the normalized MIME. */
   validate(file: UploadedFile | undefined): { mimeType: string } {
     if (!file) throw new BadRequestException('Aucun fichier reçu.');
     if (file.size > this.maxBytes) {
@@ -93,7 +75,6 @@ export class FileStorageService {
     return { mimeType };
   }
 
-  /** Validate + write under `<subdir>/<uuid>.<ext>`. */
   async save(file: UploadedFile, subdir: string): Promise<StoredFile> {
     const { mimeType } = this.validate(file);
     const fileName = sanitizeFileName(file.originalname);
@@ -125,7 +106,7 @@ export class FileStorageService {
 /** Keep the user's name readable but drop path separators and control chars. */
 export function sanitizeFileName(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? 'fichier';
-  // eslint-disable-next-line no-control-regex
+  // oxlint-disable-next-line no-control-regex
   const cleaned = base.replace(/[\u0000-\u001f\u007f]/g, '').trim();
   return (cleaned || 'fichier').slice(0, 200);
 }

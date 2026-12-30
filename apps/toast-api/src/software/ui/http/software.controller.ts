@@ -14,7 +14,6 @@ import {
 import { Permission } from '@prisma/client';
 import type { Response } from 'express';
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
-import type { AuthUser } from '@abritek/toast-shared';
 import { RequirePermission } from '../../../shared/ui/http/permissions.decorator';
 import { AddInstallationBody } from './add-installation.body';
 import { CreateSoftwareBody } from './create-software.body';
@@ -22,6 +21,7 @@ import { ListSoftwareQuery } from './list-software.query';
 import { UpdateInstallationBody } from './update-installation.body';
 import { UpdateSoftwareBody } from './update-software.body';
 import { SoftwareService } from '../../application/software.service';
+import type { AuthUser } from '@abritek/toast-shared';
 
 @Controller('software-assets')
 export class SoftwareController {

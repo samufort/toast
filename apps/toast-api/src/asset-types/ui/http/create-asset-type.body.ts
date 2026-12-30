@@ -7,8 +7,9 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import type { AssetTypePayload } from '@abritek/toast-shared';
 
-export class CreateAssetTypeBody {
+export class CreateAssetTypeBody implements AssetTypePayload {
   @IsString()
   @MinLength(1)
   @MaxLength(64)

@@ -12,8 +12,9 @@ import {
   MinLength,
 } from 'class-validator';
 import { OwnerType, Sector } from '@prisma/client';
+import type { AssetPayload } from '@abritek/toast-shared';
 
-export class CreateAssetBody {
+export class CreateAssetBody implements AssetPayload {
   @IsString()
   @MinLength(1)
   @MaxLength(64)

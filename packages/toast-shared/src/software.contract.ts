@@ -13,15 +13,12 @@ export const SOFTWARE_CATEGORIES = [
   'UTILITY',
   'OTHER',
 ] as const;
-
 export type SoftwareCategory = (typeof SOFTWARE_CATEGORIES)[number];
 
 export const LICENSE_TYPES = ['PERPETUAL', 'SUBSCRIPTION', 'OEM', 'FREE', 'TRIAL'] as const;
-
 export type LicenseType = (typeof LICENSE_TYPES)[number];
 
 export const BILLING_PERIODS = ['ONE_TIME', 'MONTHLY', 'YEARLY'] as const;
-
 export type BillingPeriod = (typeof BILLING_PERIODS)[number];
 
 export const SOFTWARE_HISTORY_ACTIONS = [
@@ -35,7 +32,6 @@ export const SOFTWARE_HISTORY_ACTIONS = [
   'ATTACHMENT_REMOVED',
   'RENEWED',
 ] as const;
-
 export type SoftwareHistoryAction = (typeof SOFTWARE_HISTORY_ACTIONS)[number];
 
 export type SoftwareAsset = {
@@ -93,6 +89,8 @@ export type SoftwarePayload = {
   ownerSector?: Sector | null;
   notes?: string | null;
 };
+
+export type SoftwareUpdatePayload = Partial<SoftwarePayload>;
 
 export type SoftwareListFilters = {
   category?: SoftwareCategory;

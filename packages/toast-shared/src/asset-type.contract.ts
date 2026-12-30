@@ -1,7 +1,6 @@
 import type { RecurrenceUnit } from './task.contract.js';
 
 export const ASSET_FIELD_KINDS = ['TEXT', 'NUMBER', 'BOOLEAN', 'SELECT'] as const;
-
 export type AssetFieldKind = (typeof ASSET_FIELD_KINDS)[number];
 
 export type AssetType = {

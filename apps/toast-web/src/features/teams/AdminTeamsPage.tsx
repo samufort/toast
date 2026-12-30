@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { createTeam, deleteTeam, updateTeam } from '@/shared/api/api';
 import { useTeams } from './teams-context';
-import type { Team } from '@abritek/toast-shared';
 import { useConfirm } from '@/shared/ui/confirm-context';
 import { usePageTitle } from '@/shared/hooks';
+import type { Team } from '@abritek/toast-shared';
 
 export function AdminTeamsPage() {
   const { teams, status, error: teamsError, refresh } = useTeams();

@@ -12,16 +12,6 @@ import {
   formatPrice,
   formatSeats,
 } from '@/shared/labels';
-import type {
-  BillingPeriod,
-  LicenseType,
-  OwnerType,
-  RecurrenceUnit,
-  Sector,
-  SoftwareAsset,
-  SoftwareCategory,
-  SoftwarePayload,
-} from '@abritek/toast-shared';
 import { Field } from '@/shared/ui/Field';
 import { Combobox } from '@/shared/ui/Combobox';
 import { DateInput } from '@/shared/ui/DateInput';
@@ -33,6 +23,7 @@ import { SoftwareInstallationsCard } from './SoftwareInstallationsCard';
 import { useAuth } from '@/features/auth';
 import { useToast } from '@/shared/ui/toast-context';
 import { usePageTitle } from '@/shared/hooks';
+import type { BillingPeriod, LicenseType, OwnerType, RecurrenceUnit, Sector, SoftwareAsset, SoftwareCategory, SoftwarePayload } from '@abritek/toast-shared';
 
 type FormState = {
   name: string;

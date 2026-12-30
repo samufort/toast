@@ -1,11 +1,9 @@
 import type { Assignee } from './asset.contract.js';
 
 export const ASSET_TASK_STATUSES = ['SCHEDULED', 'DONE', 'CANCELLED'] as const;
-
 export type AssetTaskStatus = (typeof ASSET_TASK_STATUSES)[number];
 
 export const RECURRENCE_UNITS = ['DAY', 'WEEK', 'MONTH', 'YEAR'] as const;
-
 export type RecurrenceUnit = (typeof RECURRENCE_UNITS)[number];
 
 export type AssetTask = {
@@ -107,3 +105,8 @@ export type AssetTaskTransitionPayload = {
   notes?: string | null;
   dueDate?: string | null;
 };
+
+export type AssetTaskAssignPayload = { assigneeId: string | null };
+
+/** Text part of the multipart body; the files travel next to it as `files[]`. */
+export type TaskNotePayload = { body?: string };

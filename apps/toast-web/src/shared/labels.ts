@@ -1,26 +1,4 @@
-import type { Permission } from '@abritek/toast-shared';
-import {
-  ASSET_FIELD_KINDS,
-  OWNER_TYPES,
-  RECURRENCE_UNITS,
-  SECTORS,
-  type AssetDiffValue,
-  type AssetFieldKind,
-  type AssetHistoryAction,
-  type AssetTaskStatus,
-  type AssetType,
-  type AssetTypeFieldDef,
-  type OwnerType,
-  type RecurrenceUnit,
-  type Sector,
-  BILLING_PERIODS,
-  LICENSE_TYPES,
-  SOFTWARE_CATEGORIES,
-  type BillingPeriod,
-  type LicenseType,
-  type SoftwareCategory,
-  type SoftwareHistoryAction,
-} from '@abritek/toast-shared';
+import { ASSET_FIELD_KINDS, type AssetDiffValue, type AssetFieldKind, type AssetHistoryAction, type AssetTaskStatus, type AssetType, type AssetTypeFieldDef, BILLING_PERIODS, type BillingPeriod, LICENSE_TYPES, type LicenseType, OWNER_TYPES, type OwnerType, type Permission, RECURRENCE_UNITS, type RecurrenceUnit, SECTORS, SOFTWARE_CATEGORIES, type Sector, type SoftwareCategory, type SoftwareHistoryAction } from '@abritek/toast-shared';
 
 export const OWNER_TYPE_LABEL: Record<OwnerType, string> = {
   EMPLOYEE: 'Employé',

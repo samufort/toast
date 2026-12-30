@@ -13,20 +13,15 @@ import {
   SoftwareHistoryAction,
 } from '@prisma/client';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
-import type { AuthUser } from '@abritek/toast-shared';
 import { addRecurrence, normalizeRecurrence, toDateOnly, todayUtc } from '../../shared/domain/recurrence';
 import { OWNER_TYPE_LABEL, SECTOR_LABEL } from '../../shared/application/owner-labels';
-import { AddInstallationBody } from '../ui/http/add-installation.body';
-import { CreateSoftwareBody } from '../ui/http/create-software.body';
-import { ListSoftwareQuery } from '../ui/http/list-software.query';
-import { UpdateInstallationBody } from '../ui/http/update-installation.body';
-import { UpdateSoftwareBody } from '../ui/http/update-software.body';
 import {
   BILLING_PERIOD_LABEL,
   LICENSE_TYPE_LABEL,
   RECURRENCE_UNIT_LABEL,
   SOFTWARE_CATEGORY_LABEL,
 } from './software-labels';
+import type { AuthUser, InstallationPayload, InstallationUpdatePayload, SoftwareListFilters, SoftwarePayload, SoftwareUpdatePayload } from '@abritek/toast-shared';
 
 /** Columns that participate in the UPDATED diff. Mirror in SOFTWARE_FIELD_LABEL (web). */
 const DIFF_FIELDS = [
@@ -94,7 +89,7 @@ export class SoftwareService {
     return rows.map((r) => ({ ...r, seatCostCents: costs.get(r.id) ?? 0 }));
   }
 
-  private buildWhere(f: ListSoftwareQuery): Prisma.SoftwareAssetWhereInput {
+  private buildWhere(f: SoftwareListFilters): Prisma.SoftwareAssetWhereInput {
     const where: Prisma.SoftwareAssetWhereInput = {};
     if (f.category) where.category = f.category;
     if (f.licenseType) where.licenseType = f.licenseType;
@@ -124,7 +119,7 @@ export class SoftwareService {
     return where;
   }
 
-  async list(f: ListSoftwareQuery) {
+  async list(f: SoftwareListFilters) {
     const where = this.buildWhere(f);
     const page = f.page ?? 1;
     const pageSize = f.pageSize ?? 25;
@@ -160,7 +155,7 @@ export class SoftwareService {
     });
   }
 
-  async create(dto: CreateSoftwareBody, actor: AuthUser) {
+  async create(dto: SoftwarePayload, actor: AuthUser) {
     const data = this.buildWriteData(dto);
     return this.prisma.$transaction(async (tx) => {
       const row = await tx.softwareAsset.create({
@@ -174,9 +169,9 @@ export class SoftwareService {
     });
   }
 
-  async update(id: string, dto: UpdateSoftwareBody, actor: AuthUser) {
+  async update(id: string, dto: SoftwareUpdatePayload, actor: AuthUser) {
     const existing = await this.get(id);
-    const merged = { ...existing, ...stripUndefined(dto) } as unknown as CreateSoftwareBody & {
+    const merged = { ...existing, ...stripUndefined(dto) } as unknown as SoftwarePayload & {
       purchaseDate: string | Date | null;
       expiryDate: string | Date | null;
     };
@@ -236,7 +231,7 @@ export class SoftwareService {
     });
   }
 
-  async addInstallation(softwareAssetId: string, dto: AddInstallationBody, actor: AuthUser) {
+  async addInstallation(softwareAssetId: string, dto: InstallationPayload, actor: AuthUser) {
     const sw = await this.get(softwareAssetId);
     const assigneeName = dto.assigneeName?.trim() || null;
     const physicalAssetId = dto.physicalAssetId ?? null;
@@ -377,7 +372,7 @@ export class SoftwareService {
   }
 
   /** Edit a seat's details. Changes to price/key/date are audited as UPDATED on the licence. */
-  async updateInstallation(softwareAssetId: string, installationId: string, dto: UpdateInstallationBody, actor: AuthUser) {
+  async updateInstallation(softwareAssetId: string, installationId: string, dto: InstallationUpdatePayload, actor: AuthUser) {
     const row = await this.prisma.softwareInstallation.findFirst({
       where: { id: installationId, softwareAssetId },
       include: INSTALLATION_INCLUDE,
@@ -448,7 +443,7 @@ export class SoftwareService {
 
   // ---- CSV ----
 
-  async exportCsv(f: ListSoftwareQuery): Promise<string> {
+  async exportCsv(f: SoftwareListFilters): Promise<string> {
     const rows = await this.withSeatCost(
       await this.prisma.softwareAsset.findMany({
         where: this.buildWhere(f),
@@ -490,7 +485,7 @@ export class SoftwareService {
 
   // ---- helpers ----
 
-  private buildWriteData(src: CreateSoftwareBody & { purchaseDate?: string | Date | null; expiryDate?: string | Date | null }) {
+  private buildWriteData(src: SoftwarePayload & { purchaseDate?: string | Date | null; expiryDate?: string | Date | null }) {
     const ownerType = src.ownerType ?? null;
     const ownerEmployee = ownerType === OwnerType.EMPLOYEE ? src.ownerEmployee?.trim() || null : null;
     const ownerSector = ownerType === OwnerType.SECTOR ? src.ownerSector ?? null : null;

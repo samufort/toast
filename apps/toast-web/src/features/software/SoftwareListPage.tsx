@@ -16,12 +16,6 @@ import {
   formatPrice,
   formatSeats,
 } from '@/shared/labels';
-import type {
-  LicenseType,
-  SoftwareCategory,
-  SoftwareListFilters,
-  SoftwareListResult,
-} from '@abritek/toast-shared';
 import { Badge } from '@/shared/ui/Badge';
 import { Combobox } from '@/shared/ui/Combobox';
 import { ExpiryBadge } from './ExpiryBadge';
@@ -29,6 +23,7 @@ import { useAuth } from '@/features/auth';
 import { useToast } from '@/shared/ui/toast-context';
 import { useDebouncedValue, usePageTitle } from '@/shared/hooks';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import type { LicenseType, SoftwareCategory, SoftwareListFilters, SoftwareListResult } from '@abritek/toast-shared';
 
 const PAGE_SIZE = 25;
 type ExpiryPreset = 'all' | 'expired' | '30' | '90';

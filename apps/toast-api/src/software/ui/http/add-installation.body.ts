@@ -1,8 +1,9 @@
 import { Type } from 'class-transformer';
 import { IsDateString, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength } from 'class-validator';
+import type { InstallationPayload } from '@abritek/toast-shared';
 
 /** A seat: a person, a device, or both — the service rejects neither. */
-export class AddInstallationBody {
+export class AddInstallationBody implements InstallationPayload {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(128)
   assigneeName?: string | null;
 

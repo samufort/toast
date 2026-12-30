@@ -8,8 +8,9 @@ import {
   MaxLength,
 } from 'class-validator';
 import { Permission } from '@prisma/client';
+import type { UpdateUserPayload } from '@abritek/toast-shared';
 
-export class UpdateUserBody {
+export class UpdateUserBody implements UpdateUserPayload {
   @IsOptional()
   @IsString()
   @MaxLength(120)

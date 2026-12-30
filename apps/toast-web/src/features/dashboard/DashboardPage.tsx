@@ -5,7 +5,6 @@ import {
   SOFTWARE_CATEGORY_LABEL,
   formatPrice,
 } from '@/shared/labels';
-import type { Dashboard } from '@abritek/toast-shared';
 import {
   BarList,
   ChartCard,
@@ -16,6 +15,7 @@ import { ExpiryBadge } from '@/features/software';
 import { useAuth } from '@/features/auth';
 import { useAssetTypes } from '@/features/asset-types';
 import { usePageTitle } from '@/shared/hooks';
+import type { Dashboard } from '@abritek/toast-shared';
 
 function compactPrice(cents: number): string {
   const v = cents / 100;

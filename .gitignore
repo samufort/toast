@@ -5,11 +5,12 @@ build/
 .env.local
 .env.*.local
 *.log
+*.tsbuildinfo
 .DS_Store
 coverage/
 .vscode/
 .idea/
 .turbo/
 .nest/
-apps/api/prisma/generated/
-apps/api/uploads/
+apps/toast-api/prisma/generated/
+apps/toast-api/uploads/

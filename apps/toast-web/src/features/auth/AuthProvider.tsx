@@ -15,7 +15,7 @@ import {
 } from '@azure/msal-browser';
 import { API_SCOPE, isMsalConfigured, msalInstance } from './msalConfig';
 import { ApiError, getMe, setAccessTokenGetter } from '@/shared/api/api';
-import { hasPermission, type AuthUser, type Permission } from '@abritek/toast-shared';
+import { type AuthUser, type Permission, hasPermission } from '@abritek/toast-shared';
 
 type Status =
   | 'initializing'

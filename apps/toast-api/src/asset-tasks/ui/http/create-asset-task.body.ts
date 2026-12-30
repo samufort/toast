@@ -11,8 +11,9 @@ import {
   MinLength,
 } from 'class-validator';
 import { RecurrenceUnit } from '@prisma/client';
+import type { AssetTaskPayload } from '@abritek/toast-shared';
 
-export class CreateAssetTaskBody {
+export class CreateAssetTaskBody implements AssetTaskPayload {
   /**
    * If provided, copy defaults from the template. Any explicit field below
    * overrides the template value.

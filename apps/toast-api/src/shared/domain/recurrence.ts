@@ -1,5 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
-import { RecurrenceUnit } from '@prisma/client';
+import { InvariantViolationError } from './domain-error';
+import type { RecurrenceUnit } from '@abritek/toast-shared';
 
 /**
  * Recurrence is structured: both `interval` and `unit` must be set together
@@ -14,17 +14,17 @@ export function normalizeRecurrence(
   const hasUnit = unit !== null && unit !== undefined;
 
   if (hasInterval && !hasUnit) {
-    throw new BadRequestException(
+    throw new InvariantViolationError(
       'Une unité de récurrence est requise lorsqu’un intervalle est défini.',
     );
   }
   if (hasUnit && !hasInterval) {
-    throw new BadRequestException(
+    throw new InvariantViolationError(
       'Un intervalle de récurrence est requis lorsqu’une unité est définie.',
     );
   }
   if (hasInterval && (interval as number) < 1) {
-    throw new BadRequestException('L’intervalle de récurrence doit être ≥ 1.');
+    throw new InvariantViolationError('L’intervalle de récurrence doit être ≥ 1.');
   }
   return {
     interval: hasInterval ? (interval as number) : null,
@@ -57,13 +57,13 @@ export function addRecurrence(from: Date, interval: number, unit: RecurrenceUnit
   const m = from.getUTCMonth();
   const d = from.getUTCDate();
   switch (unit) {
-    case RecurrenceUnit.DAY:
+    case 'DAY':
       return new Date(Date.UTC(y, m, d + interval));
-    case RecurrenceUnit.WEEK:
+    case 'WEEK':
       return new Date(Date.UTC(y, m, d + interval * 7));
-    case RecurrenceUnit.MONTH:
+    case 'MONTH':
       return addMonthsClamped(y, m, d, interval);
-    case RecurrenceUnit.YEAR:
+    case 'YEAR':
       return addMonthsClamped(y, m, d, interval * 12);
   }
 }

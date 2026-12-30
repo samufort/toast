@@ -7,9 +7,9 @@ import {
   uploadAttachment,
 } from '@/shared/api/api';
 import { formatBytes, formatDateTime } from '@/shared/labels';
-import type { AssetAttachment } from '@abritek/toast-shared';
 import { useToast } from '@/shared/ui/toast-context';
 import { useConfirm } from '@/shared/ui/confirm-context';
+import type { AssetAttachment } from '@abritek/toast-shared';
 
 type Props = {
   /** `/assets/:id/attachments` or `/software-assets/:id/attachments` (see attachmentsPath). */

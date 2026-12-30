@@ -8,7 +8,6 @@ import {
   updateInstallation,
 } from '@/shared/api/api';
 import { formatDate, formatPrice, formatSeats } from '@/shared/labels';
-import type { InstallationUpdatePayload, PhysicalAsset, SoftwareAsset, SoftwareInstallation } from '@abritek/toast-shared';
 import { Badge } from '@/shared/ui/Badge';
 import { Combobox } from '@/shared/ui/Combobox';
 import { DateInput } from '@/shared/ui/DateInput';
@@ -16,6 +15,7 @@ import { Field } from '@/shared/ui/Field';
 import { useAssetTypes } from '@/features/asset-types';
 import { useToast } from '@/shared/ui/toast-context';
 import { useConfirm } from '@/shared/ui/confirm-context';
+import type { InstallationUpdatePayload, PhysicalAsset, SoftwareAsset, SoftwareInstallation } from '@abritek/toast-shared';
 
 function seatLabel(i: SoftwareInstallation): string {
   if (i.assigneeName && i.physicalAsset) return `${i.assigneeName} (${i.physicalAsset.identifier})`;

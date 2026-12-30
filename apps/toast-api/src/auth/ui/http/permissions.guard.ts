@@ -8,7 +8,7 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { Permission } from '@prisma/client';
 import { PERMISSIONS_KEY } from '../../../shared/ui/http/permissions.decorator';
-import { AuthUser, hasPermission } from '@abritek/toast-shared';
+import { type AuthUser, hasPermission } from '@abritek/toast-shared';
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {

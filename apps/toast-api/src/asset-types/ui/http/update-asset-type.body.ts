@@ -7,8 +7,9 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import type { AssetTypeUpdatePayload } from '@abritek/toast-shared';
 
-export class UpdateAssetTypeBody {
+export class UpdateAssetTypeBody implements AssetTypeUpdatePayload {
   @IsOptional()
   @IsString()
   @MinLength(1)

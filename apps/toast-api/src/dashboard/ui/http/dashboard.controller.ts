@@ -2,8 +2,8 @@ import { Controller, Get, Query } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
-import type { AuthUser } from '@abritek/toast-shared';
 import { DashboardService } from '../../application/dashboard.service';
+import type { AuthUser } from '@abritek/toast-shared';
 
 class DashboardQuery {
   /** Trend window in months (3–24). */

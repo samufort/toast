@@ -11,8 +11,9 @@ import {
   MinLength,
 } from 'class-validator';
 import { RecurrenceUnit } from '@prisma/client';
+import type { AssetTaskUpdatePayload } from '@abritek/toast-shared';
 
-export class UpdateAssetTaskBody {
+export class UpdateAssetTaskBody implements AssetTaskUpdatePayload {
   @IsOptional()
   @IsString()
   @MinLength(1)

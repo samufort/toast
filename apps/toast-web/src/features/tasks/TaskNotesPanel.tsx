@@ -8,10 +8,10 @@ import {
   taskNoteFilePath,
 } from '@/shared/api/api';
 import { formatBytes, formatDateTime } from '@/shared/labels';
-import type { TaskNote, TaskNoteAttachment } from '@abritek/toast-shared';
 import { AuthAudio, AuthImage, AuthVideo } from '@/shared/ui/AuthMedia';
 import { useToast } from '@/shared/ui/toast-context';
 import { useConfirm } from '@/shared/ui/confirm-context';
+import type { TaskNote, TaskNoteAttachment } from '@abritek/toast-shared';
 
 type Props = {
   taskId: string;

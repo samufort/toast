@@ -18,8 +18,9 @@ import {
   Sector,
   SoftwareCategory,
 } from '@prisma/client';
+import type { SoftwarePayload } from '@abritek/toast-shared';
 
-export class CreateSoftwareBody {
+export class CreateSoftwareBody implements SoftwarePayload {
   @IsString() @MinLength(1) @MaxLength(128)
   name!: string;
 

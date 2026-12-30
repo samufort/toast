@@ -1,8 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { AssetHistoryAction, Prisma, SoftwareHistoryAction } from '@prisma/client';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
+import { FileStorage, type UploadedFile } from './ports/file-storage.port';
 import type { AuthUser } from '@abritek/toast-shared';
-import { FileStorageService, type UploadedFile } from '../infrastructure/file.local-disk.storage';
 
 const ATTACHMENT_INCLUDE = {
   uploadedBy: { select: { id: true, email: true, displayName: true } },
@@ -17,7 +17,7 @@ export type AttachmentOwner =
 export class AttachmentsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly storage: FileStorageService,
+    @Inject(FileStorage) private readonly storage: FileStorage,
   ) {}
 
   async list(owner: AttachmentOwner) {

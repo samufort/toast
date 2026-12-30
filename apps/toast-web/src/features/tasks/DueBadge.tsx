@@ -1,6 +1,6 @@
 import { DUE_STATE_LABEL, dueState, formatDate } from '@/shared/labels';
-import type { AssetTaskStatus } from '@abritek/toast-shared';
 import { Badge } from '@/shared/ui/Badge';
+import type { AssetTaskStatus } from '@abritek/toast-shared';
 
 /**
  * Renders a task deadline with a tone that reflects urgency:

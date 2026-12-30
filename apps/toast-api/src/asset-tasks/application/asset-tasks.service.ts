@@ -10,18 +10,13 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
-import { hasPermission, type AuthUser } from '@abritek/toast-shared';
 import {
   addRecurrence,
   normalizeRecurrence,
   toDateOnly,
   todayUtc,
 } from '../../shared/domain/recurrence';
-import { AssignAssetTaskBody } from '../ui/http/assign-asset-task.body';
-import { CreateAssetTaskBody } from '../ui/http/create-asset-task.body';
-import { ListAssetTasksQuery } from '../ui/http/list-asset-tasks.query';
-import { TransitionAssetTaskBody } from '../ui/http/transition-asset-task.body';
-import { UpdateAssetTaskBody } from '../ui/http/update-asset-task.body';
+import { type AssetTaskAssignPayload, type AssetTaskPayload, type AssetTaskTransitionPayload, type AssetTaskUpdatePayload, type AuthUser, type TaskListFilters, hasPermission } from '@abritek/toast-shared';
 
 function statusToAction(status: AssetTaskStatus): AssetHistoryAction {
   switch (status) {
@@ -88,7 +83,7 @@ export class AssetTasksService {
    * opens on actionable work. Callers without TASK_READ_ALL only ever see
    * their own tasks, whatever filters they pass.
    */
-  async list(filters: ListAssetTasksQuery, actor: AuthUser) {
+  async list(filters: TaskListFilters, actor: AuthUser) {
     const where: Prisma.AssetTaskWhereInput = {
       active: true,
       asset: { active: true },
@@ -148,7 +143,7 @@ export class AssetTasksService {
 
   async create(
     assetId: string,
-    dto: CreateAssetTaskBody,
+    dto: AssetTaskPayload,
     actor: AuthUser,
   ): Promise<TaskWithAssignee> {
     await this.assertAssetExists(assetId);
@@ -236,7 +231,7 @@ export class AssetTasksService {
     });
   }
 
-  async update(id: string, dto: UpdateAssetTaskBody): Promise<TaskWithAssignee> {
+  async update(id: string, dto: AssetTaskUpdatePayload): Promise<TaskWithAssignee> {
     const existing = await this.get(id);
     if (dto.teamId) await this.assertTeamExists(dto.teamId);
     const interval =
@@ -269,7 +264,7 @@ export class AssetTasksService {
   }
 
   /** (Re)assign a task. Audited as TASK_ASSIGNED with the names in `changes`. */
-  async assign(id: string, dto: AssignAssetTaskBody, actor: AuthUser): Promise<TaskWithAssignee> {
+  async assign(id: string, dto: AssetTaskAssignPayload, actor: AuthUser): Promise<TaskWithAssignee> {
     const existing = await this.get(id);
     if (!existing.active) {
       throw new BadRequestException('Cette tâche a été retirée et ne peut plus être assignée.');
@@ -323,7 +318,7 @@ export class AssetTasksService {
    */
   async transition(
     id: string,
-    dto: TransitionAssetTaskBody,
+    dto: AssetTaskTransitionPayload,
     actor: AuthUser,
   ): Promise<TaskWithAssignee> {
     const existing = await this.get(id);

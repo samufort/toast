@@ -10,8 +10,9 @@ import {
   Min,
 } from 'class-validator';
 import { LicenseType, SoftwareCategory } from '@prisma/client';
+import type { SoftwareListFilters } from '@abritek/toast-shared';
 
-export class ListSoftwareQuery {
+export class ListSoftwareQuery implements SoftwareListFilters {
   @IsOptional() @IsEnum(SoftwareCategory)
   category?: SoftwareCategory;
 

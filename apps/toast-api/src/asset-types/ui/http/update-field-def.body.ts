@@ -11,8 +11,9 @@ import {
   MinLength,
 } from 'class-validator';
 import { AssetFieldKind } from '@prisma/client';
+import type { FieldDefOption, FieldDefUpdatePayload } from '@abritek/toast-shared';
 
-export class UpdateFieldDefBody {
+export class UpdateFieldDefBody implements FieldDefUpdatePayload {
   @IsOptional()
   @IsString()
   @MinLength(1)
@@ -29,7 +30,7 @@ export class UpdateFieldDefBody {
 
   @IsOptional()
   @IsArray()
-  options?: unknown[];
+  options?: FieldDefOption[];
 
   @IsOptional()
   @Type(() => Number)

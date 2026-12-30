@@ -1,6 +1,7 @@
 import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import type { TeamUpdatePayload } from '@abritek/toast-shared';
 
-export class UpdateTeamBody {
+export class UpdateTeamBody implements TeamUpdatePayload {
   @IsOptional()
   @IsString()
   @MinLength(1)

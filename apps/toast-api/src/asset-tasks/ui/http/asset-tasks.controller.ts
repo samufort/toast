@@ -12,7 +12,6 @@ import {
 } from '@nestjs/common';
 import { Permission } from '@prisma/client';
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
-import type { AuthUser } from '@abritek/toast-shared';
 import { RequirePermission } from '../../../shared/ui/http/permissions.decorator';
 import { AssetTasksService } from '../../application/asset-tasks.service';
 import { AssignAssetTaskBody } from './assign-asset-task.body';
@@ -20,6 +19,7 @@ import { CreateAssetTaskBody } from './create-asset-task.body';
 import { ListAssetTasksQuery } from './list-asset-tasks.query';
 import { TransitionAssetTaskBody } from './transition-asset-task.body';
 import { UpdateAssetTaskBody } from './update-asset-task.body';
+import type { AuthUser } from '@abritek/toast-shared';
 
 /**
  * Permission model:

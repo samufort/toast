@@ -1,18 +1,18 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { AssetHistoryAction, Prisma } from '@prisma/client';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
-import { hasPermission, type AuthUser } from '@abritek/toast-shared';
 import {
-  FileStorageService,
+  FileStorage,
   type StoredFile,
   type UploadedFile,
 } from '../../attachments';
-import { CreateTaskNoteBody } from '../ui/http/create-task-note.body';
+import { type AuthUser, type TaskNotePayload, hasPermission } from '@abritek/toast-shared';
 
 const NOTE_INCLUDE = {
   author: { select: { id: true, email: true, displayName: true } },
@@ -32,7 +32,7 @@ const MAX_FILES_PER_NOTE = 10;
 export class TaskNotesService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly storage: FileStorageService,
+    @Inject(FileStorage) private readonly storage: FileStorage,
   ) {}
 
   async list(taskId: string, actor: AuthUser) {
@@ -49,7 +49,7 @@ export class TaskNotesService {
    * Files are written first; the note, its attachment rows and the history row
    * go in one transaction, and the files are removed if that fails.
    */
-  async create(taskId: string, dto: CreateTaskNoteBody, files: UploadedFile[], actor: AuthUser) {
+  async create(taskId: string, dto: TaskNotePayload, files: UploadedFile[], actor: AuthUser) {
     const task = await this.getTask(taskId);
     this.assertCanAct(task, actor);
     if (!task.active) {

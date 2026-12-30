@@ -12,8 +12,9 @@ import {
   MinLength,
 } from 'class-validator';
 import { AssetFieldKind } from '@prisma/client';
+import type { FieldDefOption, FieldDefPayload } from '@abritek/toast-shared';
 
-export class CreateFieldDefBody {
+export class CreateFieldDefBody implements FieldDefPayload {
   @IsUUID()
   assetTypeId!: string;
 
@@ -37,7 +38,7 @@ export class CreateFieldDefBody {
   /** Required for kind=SELECT, ignored otherwise. Array of `{ value, label }`. */
   @IsOptional()
   @IsArray()
-  options?: unknown[];
+  options?: FieldDefOption[];
 
   @IsOptional()
   @Type(() => Number)

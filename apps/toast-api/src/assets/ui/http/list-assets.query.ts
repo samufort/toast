@@ -10,8 +10,9 @@ import {
   Min,
 } from 'class-validator';
 import { OwnerType, Sector } from '@prisma/client';
+import type { ListFilters } from '@abritek/toast-shared';
 
-export class ListAssetsQuery {
+export class ListAssetsQuery implements ListFilters {
   @IsOptional() @IsUUID()
   typeId?: string;
 

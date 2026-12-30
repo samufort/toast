@@ -17,19 +17,13 @@ import {
   FIELD_KIND_OPTIONS,
   RECURRENCE_UNIT_OPTIONS,
 } from '@/shared/labels';
-import {
-  type AssetFieldKind,
-  type AssetTypeFieldDef,
-  type AssetTypeTaskTemplate,
-  type FieldDefOption,
-  type RecurrenceUnit,
-} from '@abritek/toast-shared';
 import { Combobox } from '@/shared/ui/Combobox';
 import { Field } from '@/shared/ui/Field';
 import { useAssetTypes } from './asset-types-context';
 import { useTeams } from '@/features/teams';
 import { useConfirm } from '@/shared/ui/confirm-context';
 import { usePageTitle } from '@/shared/hooks';
+import type { AssetFieldKind, AssetTypeFieldDef, AssetTypeTaskTemplate, FieldDefOption, RecurrenceUnit } from '@abritek/toast-shared';
 
 function optionsToText(options: FieldDefOption[]): string {
   return options.map((o) => `${o.value} | ${o.label}`).join('\n');

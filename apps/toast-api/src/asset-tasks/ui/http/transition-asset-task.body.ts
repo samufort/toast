@@ -1,7 +1,8 @@
 import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 import { AssetTaskStatus } from '@prisma/client';
+import type { AssetTaskTransitionPayload } from '@abritek/toast-shared';
 
-export class TransitionAssetTaskBody {
+export class TransitionAssetTaskBody implements AssetTaskTransitionPayload {
   @IsEnum(AssetTaskStatus)
   status!: AssetTaskStatus;
 

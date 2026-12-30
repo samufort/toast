@@ -1,6 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
-import { AuthUser } from '@abritek/toast-shared';
+import type { AuthUser } from '@abritek/toast-shared';
 
 @Controller('auth')
 export class AuthController {

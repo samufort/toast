@@ -12,8 +12,9 @@ import {
   MinLength,
 } from 'class-validator';
 import { OwnerType, Sector } from '@prisma/client';
+import type { AssetUpdatePayload } from '@abritek/toast-shared';
 
-export class UpdateAssetBody {
+export class UpdateAssetBody implements AssetUpdatePayload {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(64)
   identifier?: string;
 

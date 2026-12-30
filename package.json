@@ -3,24 +3,38 @@
   "version": "0.1.0",
   "private": true,
   "description": "Internal IT asset management tool",
+  "type": "module",
   "workspaces": [
+    "packages/*",
     "apps/*"
   ],
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
-    "dev": "npm run db:up && concurrently -n api,web -c blue,magenta \"npm:dev:api\" \"npm:dev:web\"",
-    "dev:api": "npm run dev -w apps/api",
-    "dev:web": "npm run dev -w apps/web",
-    "build": "npm run build -w apps/api && npm run build -w apps/web",
+    "build:shared": "npm run build -w @abritek/toast-shared",
+    "dev": "npm run db:up && npm run build:shared && concurrently -n shared,api,web -c gray,blue,magenta \"npm run dev -w @abritek/toast-shared\" \"npm run dev -w @abritek/toast-api\" \"npm run dev -w @abritek/toast-web\"",
+    "dev:api": "npm run build:shared && npm run dev -w @abritek/toast-api",
+    "dev:web": "npm run build:shared && npm run dev -w @abritek/toast-web",
+    "build": "npm run build:shared && npm run build -w @abritek/toast-api && npm run build -w @abritek/toast-web",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "lint": "oxlint --type-aware && prettier --check .",
+    "lint:fix": "oxlint --type-aware --fix && prettier --write .",
+    "format": "prettier --write .",
+    "test": "npm run test --workspaces --if-present",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
     "db:logs": "docker compose logs -f postgres",
-    "db:migrate": "npm run db:migrate -w apps/api",
-    "db:studio": "npm run db:studio -w apps/api"
+    "db:migrate": "npm run db:migrate -w @abritek/toast-api",
+    "db:studio": "npm run db:studio -w @abritek/toast-api",
+    "postinstall": "npm run build:shared"
   },
   "devDependencies": {
-    "concurrently": "^9.1.0"
-  },
-  "engines": {
-    "node": ">=20"
+    "@ianvs/prettier-plugin-sort-imports": "4.7.1",
+    "concurrently": "9.2.1",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3"
   }
 }

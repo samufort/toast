@@ -11,15 +11,6 @@ import {
   SECTOR_OPTIONS,
   typeOptions,
 } from '@/shared/labels';
-import {
-  type AssetPayload,
-  type AssetTypeFieldDef,
-  type CustomFieldValue,
-  type CustomFields,
-  type OwnerType,
-  type PhysicalAsset,
-  type Sector,
-} from '@abritek/toast-shared';
 import { Field } from '@/shared/ui/Field';
 import { Combobox } from '@/shared/ui/Combobox';
 import { DateInput } from '@/shared/ui/DateInput';
@@ -32,6 +23,7 @@ import { useAuth } from '@/features/auth';
 import { useAssetTypes } from '@/features/asset-types';
 import { useToast } from '@/shared/ui/toast-context';
 import { usePageTitle } from '@/shared/hooks';
+import type { AssetPayload, AssetTypeFieldDef, CustomFieldValue, CustomFields, OwnerType, PhysicalAsset, Sector } from '@abritek/toast-shared';
 
 type FormState = {
   identifier: string;

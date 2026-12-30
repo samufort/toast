@@ -8,9 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Prisma, User } from '@prisma/client';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
-import type { AuthUser } from '@abritek/toast-shared';
-import { CreateUserBody } from '../ui/http/create-user.body';
-import { UpdateUserBody } from '../ui/http/update-user.body';
+import type { AuthUser, CreateUserPayload, UpdateUserPayload } from '@abritek/toast-shared';
 
 type AdmitInput = {
   azureOid: string;
@@ -72,7 +70,7 @@ export class UsersService {
     return this.prisma.user.findMany({ orderBy: [{ isAdmin: 'desc' }, { email: 'asc' }] });
   }
 
-  async create(dto: CreateUserBody): Promise<User> {
+  async create(dto: CreateUserPayload): Promise<User> {
     const email = dto.email.toLowerCase();
     try {
       return await this.prisma.user.create({
@@ -91,7 +89,7 @@ export class UsersService {
     }
   }
 
-  async update(id: string, dto: UpdateUserBody, requester: AuthUser): Promise<User> {
+  async update(id: string, dto: UpdateUserPayload, requester: AuthUser): Promise<User> {
     if (id === requester.id && dto.isAdmin === false) {
       throw new BadRequestException(
         'Vous ne pouvez pas retirer votre propre statut d’administrateur.',

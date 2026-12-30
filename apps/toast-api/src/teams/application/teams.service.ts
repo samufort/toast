@@ -5,8 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, Team } from '@prisma/client';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
-import { CreateTeamBody } from '../ui/http/create-team.body';
-import { UpdateTeamBody } from '../ui/http/update-team.body';
+import type { TeamPayload, TeamUpdatePayload } from '@abritek/toast-shared';
 
 @Injectable()
 export class TeamsService {
@@ -16,7 +15,7 @@ export class TeamsService {
     return this.prisma.team.findMany({ orderBy: { name: 'asc' } });
   }
 
-  async create(dto: CreateTeamBody): Promise<Team> {
+  async create(dto: TeamPayload): Promise<Team> {
     try {
       return await this.prisma.team.create({
         data: { name: dto.name.trim() },
@@ -26,7 +25,7 @@ export class TeamsService {
     }
   }
 
-  async update(id: string, dto: UpdateTeamBody): Promise<Team> {
+  async update(id: string, dto: TeamUpdatePayload): Promise<Team> {
     await this.get(id);
     try {
       return await this.prisma.team.update({

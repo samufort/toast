@@ -1,18 +1,12 @@
+import type { HealthResponse } from '@abritek/toast-shared';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
-
-export type HealthStatus = {
-  status: 'ok' | 'degraded';
-  db: 'connected' | 'disconnected';
-  uptime: number;
-  timestamp: string;
-};
 
 @Injectable()
 export class HealthService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async check(): Promise<HealthStatus> {
+  async check(): Promise<HealthResponse> {
     let db: 'connected' | 'disconnected' = 'disconnected';
     try {
       await this.prisma.$queryRaw`SELECT 1`;

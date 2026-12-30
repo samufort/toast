@@ -11,14 +11,9 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
-import { CreateAssetTypeBody } from '../ui/http/create-asset-type.body';
-import { CreateFieldDefBody } from '../ui/http/create-field-def.body';
-import { CreateTaskTemplateBody } from '../ui/http/create-task-template.body';
-import { UpdateAssetTypeBody } from '../ui/http/update-asset-type.body';
-import { UpdateFieldDefBody } from '../ui/http/update-field-def.body';
-import { UpdateTaskTemplateBody } from '../ui/http/update-task-template.body';
 import { assertValidKey, normalizeOptions, slugifyKey } from '../domain/field-defs';
 import { normalizeRecurrence } from '../../shared/domain/recurrence';
+import type { AssetTypePayload, AssetTypeUpdatePayload, FieldDefPayload, FieldDefUpdatePayload, TaskTemplatePayload, TaskTemplateUpdatePayload } from '@abritek/toast-shared';
 
 @Injectable()
 export class AssetTypesService {
@@ -32,7 +27,7 @@ export class AssetTypesService {
     });
   }
 
-  async createType(dto: CreateAssetTypeBody): Promise<AssetType> {
+  async createType(dto: AssetTypePayload): Promise<AssetType> {
     const label = dto.label.trim();
     const key = await this.uniqueKeyFor(label);
     return this.prisma.assetType.create({
@@ -44,7 +39,7 @@ export class AssetTypesService {
     });
   }
 
-  async updateType(id: string, dto: UpdateAssetTypeBody): Promise<AssetType> {
+  async updateType(id: string, dto: AssetTypeUpdatePayload): Promise<AssetType> {
     await this.getType(id);
     return this.prisma.assetType.update({
       where: { id },
@@ -77,7 +72,7 @@ export class AssetTypesService {
     });
   }
 
-  async createField(dto: CreateFieldDefBody): Promise<AssetTypeFieldDef> {
+  async createField(dto: FieldDefPayload): Promise<AssetTypeFieldDef> {
     await this.getType(dto.assetTypeId);
     assertValidKey(dto.key);
     const options = normalizeOptions(dto.kind, dto.options);
@@ -98,7 +93,7 @@ export class AssetTypesService {
     }
   }
 
-  async updateField(id: string, dto: UpdateFieldDefBody): Promise<AssetTypeFieldDef> {
+  async updateField(id: string, dto: FieldDefUpdatePayload): Promise<AssetTypeFieldDef> {
     const existing = await this.getField(id);
     const kind = dto.kind ?? existing.kind;
     const options =
@@ -137,7 +132,7 @@ export class AssetTypesService {
 
   async createTemplate(
     assetTypeId: string,
-    dto: CreateTaskTemplateBody,
+    dto: TaskTemplatePayload,
   ): Promise<AssetTypeTaskTemplate> {
     await this.getType(assetTypeId);
     if (dto.teamId) await this.assertTeamExists(dto.teamId);
@@ -161,7 +156,7 @@ export class AssetTypesService {
 
   async updateTemplate(
     id: string,
-    dto: UpdateTaskTemplateBody,
+    dto: TaskTemplateUpdatePayload,
   ): Promise<AssetTypeTaskTemplate> {
     const existing = await this.getTemplate(id);
     if (dto.teamId) await this.assertTeamExists(dto.teamId);

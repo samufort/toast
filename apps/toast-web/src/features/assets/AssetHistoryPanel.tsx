@@ -8,11 +8,7 @@ import {
 } from '@/shared/labels';
 import { useAssetTypes } from '@/features/asset-types';
 import { useTeams } from '@/features/teams';
-import type {
-  AssetHistoryActor,
-  AssetHistoryEvent,
-  AssetTypeFieldDef,
-} from '@abritek/toast-shared';
+import type { AssetHistoryActor, AssetHistoryEvent, AssetTypeFieldDef } from '@abritek/toast-shared';
 
 function actorName(actor: AssetHistoryActor): string {
   if (!actor) return 'Système';

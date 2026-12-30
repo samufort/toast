@@ -10,8 +10,9 @@ import {
   MinLength,
 } from 'class-validator';
 import { RecurrenceUnit } from '@prisma/client';
+import type { TaskTemplatePayload } from '@abritek/toast-shared';
 
-export class CreateTaskTemplateBody {
+export class CreateTaskTemplateBody implements TaskTemplatePayload {
   @IsString()
   @MinLength(1)
   @MaxLength(128)

@@ -12,8 +12,9 @@ import {
   Min,
 } from 'class-validator';
 import { AssetTaskStatus } from '@prisma/client';
+import type { TaskListFilters } from '@abritek/toast-shared';
 
-export class ListAssetTasksQuery {
+export class ListAssetTasksQuery implements TaskListFilters {
   @IsOptional()
   @IsEnum(AssetTaskStatus)
   status?: AssetTaskStatus;

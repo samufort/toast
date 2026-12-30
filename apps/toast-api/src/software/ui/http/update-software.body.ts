@@ -18,9 +18,10 @@ import {
   Sector,
   SoftwareCategory,
 } from '@prisma/client';
+import type { SoftwareUpdatePayload } from '@abritek/toast-shared';
 
 /** Every field of CreateSoftwareBody, optional. Null clears a nullable column. */
-export class UpdateSoftwareBody {
+export class UpdateSoftwareBody implements SoftwareUpdatePayload {
   @IsOptional() @IsString() @MinLength(1) @MaxLength(128)
   name?: string;
 

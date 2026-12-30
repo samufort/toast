@@ -15,10 +15,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
 import { OWNER_TYPE_LABEL, SECTOR_LABEL } from '../../shared/application/owner-labels';
-import type { AuthUser } from '@abritek/toast-shared';
-import { CreateAssetBody } from '../ui/http/create-asset.body';
-import { ListAssetsQuery } from '../ui/http/list-assets.query';
-import { UpdateAssetBody } from '../ui/http/update-asset.body';
+import type { AssetPayload, AssetUpdatePayload, AuthUser, ListFilters } from '@abritek/toast-shared';
 
 type CustomFieldValue = string | number | boolean | null;
 type CustomFields = Record<string, CustomFieldValue>;
@@ -66,7 +63,7 @@ const DIFF_FIELDS = [
 export class AssetsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private buildWhere(filters: ListAssetsQuery): Prisma.PhysicalAssetWhereInput {
+  private buildWhere(filters: ListFilters): Prisma.PhysicalAssetWhereInput {
     const where: Prisma.PhysicalAssetWhereInput = {};
     if (filters.typeId) where.typeId = filters.typeId;
     if (filters.active !== undefined) where.active = filters.active;
@@ -92,7 +89,7 @@ export class AssetsService {
    * Custom fields become one column per field def, prefixed with the type
    * label, so mixed-type exports stay rectangular.
    */
-  async exportCsv(filters: ListAssetsQuery): Promise<string> {
+  async exportCsv(filters: ListFilters): Promise<string> {
     const where = this.buildWhere(filters);
     const [assets, types] = await Promise.all([
       this.prisma.physicalAsset.findMany({
@@ -178,7 +175,7 @@ export class AssetsService {
     return BOM + [header, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n';
   }
 
-  async list(filters: ListAssetsQuery) {
+  async list(filters: ListFilters) {
     const where = this.buildWhere(filters);
 
     const page = filters.page ?? 1;
@@ -216,7 +213,7 @@ export class AssetsService {
     });
   }
 
-  async create(dto: CreateAssetBody, actor: AuthUser): Promise<PhysicalAsset> {
+  async create(dto: AssetPayload, actor: AuthUser): Promise<PhysicalAsset> {
     this.validateOwner(dto.ownerType, dto.ownerEmployee, dto.ownerSector);
     await this.assertTypeExists(dto.typeId);
     const defs = await this.loadFieldDefs(dto.typeId);
@@ -245,7 +242,7 @@ export class AssetsService {
 
   async update(
     id: string,
-    dto: UpdateAssetBody,
+    dto: AssetUpdatePayload,
     actor: AuthUser,
   ): Promise<PhysicalAsset> {
     const existing = await this.get(id);
