@@ -11,15 +11,17 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
 import { Permission } from '@prisma/client';
+import type { Response } from 'express';
+
+import type { AuthUser } from '@abritek/toast-shared';
+
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
 import { RequirePermission } from '../../../shared/ui/http/permissions.decorator';
 import { AssetsService } from '../../application/assets.service';
 import { CreateAssetBody } from './create-asset.body';
 import { ListAssetsQuery } from './list-assets.query';
 import { UpdateAssetBody } from './update-asset.body';
-import type { AuthUser } from '@abritek/toast-shared';
 
 @Controller('assets')
 export class AssetsController {
@@ -74,20 +76,14 @@ export class AssetsController {
   @Delete(':id')
   @HttpCode(200)
   @RequirePermission(Permission.PHYSICAL_ASSET_MANAGE)
-  deactivate(
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @CurrentUser() actor: AuthUser,
-  ) {
+  deactivate(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() actor: AuthUser) {
     return this.assets.deactivate(id, actor);
   }
 
   @Post(':id/reactivate')
   @HttpCode(200)
   @RequirePermission(Permission.PHYSICAL_ASSET_MANAGE)
-  reactivate(
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @CurrentUser() actor: AuthUser,
-  ) {
+  reactivate(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() actor: AuthUser) {
     return this.assets.reactivate(id, actor);
   }
 }

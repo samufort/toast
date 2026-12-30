@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+
 import { fetchObjectUrl } from '../api/api';
 
 /**
@@ -34,7 +35,17 @@ function useObjectUrl(path: string): { url: string | null; error: string | null 
   return { url, error };
 }
 
-export function AuthImage({ path, alt, className, onClick }: { path: string; alt: string; className?: string; onClick?: () => void }) {
+export function AuthImage({
+  path,
+  alt,
+  className,
+  onClick,
+}: {
+  path: string;
+  alt: string;
+  className?: string;
+  onClick?: () => void;
+}) {
   const { url, error } = useObjectUrl(path);
   if (error) return <span className="muted">Image indisponible</span>;
   if (!url) return <span className={`media-placeholder ${className ?? ''}`} aria-busy />;

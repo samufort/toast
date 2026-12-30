@@ -7,8 +7,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, User } from '@prisma/client';
-import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
+
 import type { AuthUser, CreateUserPayload, UpdateUserPayload } from '@abritek/toast-shared';
+
+import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
 
 type AdmitInput = {
   azureOid: string;

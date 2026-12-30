@@ -1,3 +1,4 @@
+import { OwnerType, Sector } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsDateString,
@@ -11,7 +12,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { OwnerType, Sector } from '@prisma/client';
+
 import type { AssetPayload } from '@abritek/toast-shared';
 
 export class CreateAssetBody implements AssetPayload {

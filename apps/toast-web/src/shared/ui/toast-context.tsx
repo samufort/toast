@@ -75,7 +75,12 @@ export function ToastViewport() {
       {toasts.map((t) => (
         <div key={t.id} className={`toast toast--${t.tone}`}>
           <span className="toast__message">{t.message}</span>
-          <button type="button" className="toast__close" onClick={() => dismiss(t.id)} aria-label="Fermer">
+          <button
+            type="button"
+            className="toast__close"
+            onClick={() => dismiss(t.id)}
+            aria-label="Fermer"
+          >
             ✕
           </button>
         </div>

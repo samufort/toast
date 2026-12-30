@@ -1,3 +1,4 @@
+import { AssetFieldKind } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -10,7 +11,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { AssetFieldKind } from '@prisma/client';
+
 import type { FieldDefOption, FieldDefUpdatePayload } from '@abritek/toast-shared';
 
 export class UpdateFieldDefBody implements FieldDefUpdatePayload {

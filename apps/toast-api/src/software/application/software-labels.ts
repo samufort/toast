@@ -1,6 +1,6 @@
 import { BillingPeriod, LicenseType, RecurrenceUnit, SoftwareCategory } from '@prisma/client';
 
-/** French labels for the CSV export — mirror of apps/web/src/lib/labels.ts. */
+/** French labels for the CSV export — mirror of apps/toast-web/src/shared/labels.ts. */
 export const SOFTWARE_CATEGORY_LABEL: Record<SoftwareCategory, string> = {
   OPERATING_SYSTEM: 'Système d’exploitation',
   OFFICE_SUITE: 'Bureautique',

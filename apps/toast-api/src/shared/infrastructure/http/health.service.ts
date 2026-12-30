@@ -1,5 +1,7 @@
-import type { HealthResponse } from '@abritek/toast-shared';
 import { Injectable } from '@nestjs/common';
+
+import type { HealthResponse } from '@abritek/toast-shared';
+
 import { PrismaService } from '../database/prisma.service';
 
 @Injectable()

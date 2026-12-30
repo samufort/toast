@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+
+import type {
+  AssetFieldKind,
+  AssetTypeFieldDef,
+  AssetTypeTaskTemplate,
+  FieldDefOption,
+  RecurrenceUnit,
+} from '@abritek/toast-shared';
+
+import { useTeams } from '@/features/teams';
 import {
   createFieldDef,
   createTaskTemplate,
@@ -12,18 +22,17 @@ import {
   updateFieldDef,
   updateTaskTemplate,
 } from '@/shared/api/api';
+import { usePageTitle } from '@/shared/hooks';
 import {
   ASSET_FIELD_KIND_LABEL,
   FIELD_KIND_OPTIONS,
   RECURRENCE_UNIT_OPTIONS,
 } from '@/shared/labels';
 import { Combobox } from '@/shared/ui/Combobox';
-import { Field } from '@/shared/ui/Field';
-import { useAssetTypes } from './asset-types-context';
-import { useTeams } from '@/features/teams';
 import { useConfirm } from '@/shared/ui/confirm-context';
-import { usePageTitle } from '@/shared/hooks';
-import type { AssetFieldKind, AssetTypeFieldDef, AssetTypeTaskTemplate, FieldDefOption, RecurrenceUnit } from '@abritek/toast-shared';
+import { Field } from '@/shared/ui/Field';
+
+import { useAssetTypes } from './asset-types-context';
 
 function optionsToText(options: FieldDefOption[]): string {
   return options.map((o) => `${o.value} | ${o.label}`).join('\n');
@@ -90,7 +99,7 @@ export function AdminAssetTypeDetailPage() {
         onSaved={refresh}
         onDeleted={async () => {
           await refresh();
-          navigate('/admin/asset-types');
+          void navigate('/admin/asset-types');
         }}
         onError={setError}
       />
@@ -146,7 +155,8 @@ function TypeSettingsCard({
   const onDelete = async () => {
     const ok = await confirm({
       title: `Supprimer le type « ${type.label} » ?`,
-      message: 'Refusé tant que des actifs utilisent ce type. Ses champs et modèles de tâches seront supprimés.',
+      message:
+        'Refusé tant que des actifs utilisent ce type. Ses champs et modèles de tâches seront supprimés.',
     });
     if (!ok) return;
     setBusy(true);
@@ -389,11 +399,7 @@ function NewFieldForm({
           Champ requis
         </label>
         {kind === 'SELECT' && (
-          <Field
-            label="Options"
-            required
-            hint="Une option par ligne, format : value | étiquette"
-          >
+          <Field label="Options" required hint="Une option par ligne, format : value | étiquette">
             <textarea
               className="textarea"
               rows={4}
@@ -468,7 +474,8 @@ function DefRow({
   const onDelete = async () => {
     const ok = await confirm({
       title: `Supprimer le champ « ${def.label} » ?`,
-      message: 'Les valeurs déjà saisies sur les actifs deviendront orphelines et disparaîtront des formulaires.',
+      message:
+        'Les valeurs déjà saisies sur les actifs deviendront orphelines et disparaîtront des formulaires.',
     });
     if (!ok) return;
     setBusy(true);
@@ -495,11 +502,7 @@ function DefRow({
       </td>
       <td className="table__id">{def.key}</td>
       <td>
-        <input
-          className="input"
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-        />
+        <input className="input" value={label} onChange={(e) => setLabel(e.target.value)} />
       </td>
       <td>{ASSET_FIELD_KIND_LABEL[def.kind]}</td>
       <td>
@@ -601,8 +604,8 @@ function TaskTemplatesCard({
           <div className="empty">
             <h3>Aucun modèle de tâche</h3>
             <p>
-              Ajoutez un modèle de tâche que les gestionnaires d’actifs pourront
-              activer sur leurs actifs de ce type.
+              Ajoutez un modèle de tâche que les gestionnaires d’actifs pourront activer sur leurs
+              actifs de ce type.
             </p>
           </div>
         ) : (
@@ -623,13 +626,9 @@ function TaskTemplatesCard({
                   key={tpl.id}
                   template={tpl}
                   onSaved={(updated) =>
-                    setTemplates((list) =>
-                      list.map((t) => (t.id === updated.id ? updated : t)),
-                    )
+                    setTemplates((list) => list.map((t) => (t.id === updated.id ? updated : t)))
                   }
-                  onDeleted={(id) =>
-                    setTemplates((list) => list.filter((t) => t.id !== id))
-                  }
+                  onDeleted={(id) => setTemplates((list) => list.filter((t) => t.id !== id))}
                   onError={onError}
                 />
               ))}
@@ -653,10 +652,7 @@ function NewTemplateForm({
   onError: (message: string) => void;
 }) {
   const { teams } = useTeams();
-  const teamOptions = useMemo(
-    () => teams.map((t) => ({ value: t.id, label: t.name })),
-    [teams],
-  );
+  const teamOptions = useMemo(() => teams.map((t) => ({ value: t.id, label: t.name })), [teams]);
 
   const [name, setName] = useState('');
   const [teamId, setTeamId] = useState<string>('');
@@ -779,17 +775,14 @@ function TemplateRow({
   onError: (message: string) => void;
 }) {
   const { teams } = useTeams();
-  const teamOptions = useMemo(
-    () => teams.map((t) => ({ value: t.id, label: t.name })),
-    [teams],
-  );
+  const teamOptions = useMemo(() => teams.map((t) => ({ value: t.id, label: t.name })), [teams]);
 
   const confirm = useConfirm();
   const [order, setOrder] = useState(String(template.order));
   const [name, setName] = useState(template.name);
   const [teamId, setTeamId] = useState<string>(template.teamId ?? '');
   const [interval, setInterval] = useState<string>(
-    template.recurrenceInterval != null ? String(template.recurrenceInterval) : '',
+    template.recurrenceInterval !== null ? String(template.recurrenceInterval) : '',
   );
   const [unit, setUnit] = useState<RecurrenceUnit | ''>(template.recurrenceUnit ?? '');
   const [description, setDescription] = useState(template.description ?? '');
@@ -799,9 +792,7 @@ function TemplateRow({
     setOrder(String(template.order));
     setName(template.name);
     setTeamId(template.teamId ?? '');
-    setInterval(
-      template.recurrenceInterval != null ? String(template.recurrenceInterval) : '',
-    );
+    setInterval(template.recurrenceInterval !== null ? String(template.recurrenceInterval) : '');
     setUnit(template.recurrenceUnit ?? '');
     setDescription(template.description ?? '');
   }, [template]);
@@ -811,7 +802,7 @@ function TemplateRow({
     name !== template.name ||
     teamId !== (template.teamId ?? '') ||
     interval !==
-      (template.recurrenceInterval != null ? String(template.recurrenceInterval) : '') ||
+      (template.recurrenceInterval !== null ? String(template.recurrenceInterval) : '') ||
     unit !== (template.recurrenceUnit ?? '') ||
     description !== (template.description ?? '');
 
@@ -868,11 +859,7 @@ function TemplateRow({
         />
       </td>
       <td>
-        <input
-          className="input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
       </td>
       <td>
         <Combobox<string>

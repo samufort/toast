@@ -1,3 +1,4 @@
+import { RecurrenceUnit } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsEnum,
@@ -9,7 +10,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { RecurrenceUnit } from '@prisma/client';
+
 import type { TaskTemplateUpdatePayload } from '@abritek/toast-shared';
 
 export class UpdateTaskTemplateBody implements TaskTemplateUpdatePayload {

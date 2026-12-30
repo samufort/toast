@@ -1,3 +1,4 @@
+import { LicenseType, SoftwareCategory } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -9,14 +10,16 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { LicenseType, SoftwareCategory } from '@prisma/client';
+
 import type { SoftwareListFilters } from '@abritek/toast-shared';
 
 export class ListSoftwareQuery implements SoftwareListFilters {
-  @IsOptional() @IsEnum(SoftwareCategory)
+  @IsOptional()
+  @IsEnum(SoftwareCategory)
   category?: SoftwareCategory;
 
-  @IsOptional() @IsEnum(LicenseType)
+  @IsOptional()
+  @IsEnum(LicenseType)
   licenseType?: LicenseType;
 
   @IsOptional()
@@ -35,16 +38,29 @@ export class ListSoftwareQuery implements SoftwareListFilters {
   expired?: boolean;
 
   /** Only rows expiring between today and today + N days (inclusive). */
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(3650)
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(3650)
   expiringWithinDays?: number;
 
   /** Matches name, publisher, version, supplier, licence key, owner employee. */
-  @IsOptional() @IsString() @MaxLength(200)
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
   search?: string;
 
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1)
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
   page?: number;
 
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200)
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
   pageSize?: number;
 }

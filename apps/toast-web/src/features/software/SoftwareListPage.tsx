@@ -1,29 +1,36 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+
+import type {
+  LicenseType,
+  SoftwareCategory,
+  SoftwareListFilters,
+  SoftwareListResult,
+} from '@abritek/toast-shared';
+
+import { useAuth } from '@/features/auth';
 import {
   deactivateSoftware,
   exportSoftwareCsv,
   listSoftware,
   reactivateSoftware,
 } from '@/shared/api/api';
+import { useDebouncedValue, usePageTitle } from '@/shared/hooks';
 import {
   BILLING_PERIOD_LABEL,
+  formatLicenceTerm,
+  formatPrice,
+  formatSeats,
   LICENSE_TYPE_LABEL,
   LICENSE_TYPE_OPTIONS,
   SOFTWARE_CATEGORY_LABEL,
   SOFTWARE_CATEGORY_OPTIONS,
-  formatLicenceTerm,
-  formatPrice,
-  formatSeats,
 } from '@/shared/labels';
 import { Badge } from '@/shared/ui/Badge';
 import { Combobox } from '@/shared/ui/Combobox';
-import { ExpiryBadge } from './ExpiryBadge';
-import { useAuth } from '@/features/auth';
 import { useToast } from '@/shared/ui/toast-context';
-import { useDebouncedValue, usePageTitle } from '@/shared/hooks';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { LicenseType, SoftwareCategory, SoftwareListFilters, SoftwareListResult } from '@abritek/toast-shared';
+
+import { ExpiryBadge } from './ExpiryBadge';
 
 const PAGE_SIZE = 25;
 type ExpiryPreset = 'all' | 'expired' | '30' | '90';
@@ -71,11 +78,14 @@ export function SoftwareListPage() {
 
   useEffect(() => {
     setFilters((f) =>
-      (f.search ?? '') === debouncedSearch ? f : { ...f, search: debouncedSearch || undefined, page: 1 },
+      (f.search ?? '') === debouncedSearch
+        ? f
+        : { ...f, search: debouncedSearch || undefined, page: 1 },
     );
   }, [debouncedSearch]);
 
-  const update = (patch: Partial<SoftwareListFilters>) => setFilters((f) => ({ ...f, ...patch, page: 1 }));
+  const update = (patch: Partial<SoftwareListFilters>) =>
+    setFilters((f) => ({ ...f, ...patch, page: 1 }));
 
   const onPreset = (p: ExpiryPreset) => {
     setPreset(p);
@@ -165,7 +175,11 @@ export function SoftwareListPage() {
             options={LICENSE_TYPE_OPTIONS}
             placeholder="Tous les types de licence"
           />
-          <select className="select" value={preset} onChange={(e) => onPreset(e.target.value as ExpiryPreset)}>
+          <select
+            className="select"
+            value={preset}
+            onChange={(e) => onPreset(e.target.value as ExpiryPreset)}
+          >
             <option value="all">Toutes les échéances</option>
             <option value="expired">Expirées</option>
             <option value="30">Expirent dans 30 jours</option>
@@ -252,11 +266,17 @@ export function SoftwareListPage() {
                       <td>
                         {s.priceCents > 0 ? formatPrice(s.priceCents) : '—'}
                         {s.priceCents > 0 && s.billingPeriod !== 'ONE_TIME' && (
-                          <div className="muted table__sub">{BILLING_PERIOD_LABEL[s.billingPeriod]}</div>
+                          <div className="muted table__sub">
+                            {BILLING_PERIOD_LABEL[s.billingPeriod]}
+                          </div>
                         )}
                       </td>
                       <td>
-                        {s.active ? <Badge tone="success">Actif</Badge> : <Badge tone="neutral">Inactif</Badge>}
+                        {s.active ? (
+                          <Badge tone="success">Actif</Badge>
+                        ) : (
+                          <Badge tone="neutral">Inactif</Badge>
+                        )}
                       </td>
                       <td onClick={(e) => e.stopPropagation()}>
                         {canManage && (

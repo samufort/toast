@@ -1,4 +1,47 @@
-import type { AssetAttachment, AssetHistoryEvent, AssetPayload, AssetTask, AssetTaskHistoryEvent, AssetTaskPayload, AssetTaskTransitionPayload, AssetTaskUpdatePayload, AssetType, AssetTypeFieldDef, AssetTypePayload, AssetTypeTaskTemplate, AssetTypeUpdatePayload, Assignee, AuthUser, CreateUserPayload, Dashboard, DeviceSoftware, FieldDefPayload, FieldDefUpdatePayload, HealthResponse, InstallationPayload, InstallationUpdatePayload, ListFilters, ListResult, ManagedUser, PhysicalAsset, SoftwareAsset, SoftwareHistoryEvent, SoftwareInstallation, SoftwareListFilters, SoftwareListResult, SoftwarePayload, TaskListFilters, TaskListResult, TaskNote, TaskTemplatePayload, TaskTemplateUpdatePayload, Team, TeamPayload, TeamUpdatePayload, UpdateUserPayload } from '@abritek/toast-shared';
+import type {
+  AssetAttachment,
+  AssetHistoryEvent,
+  AssetPayload,
+  AssetTask,
+  AssetTaskHistoryEvent,
+  AssetTaskPayload,
+  AssetTaskTransitionPayload,
+  AssetTaskUpdatePayload,
+  AssetType,
+  AssetTypeFieldDef,
+  AssetTypePayload,
+  AssetTypeTaskTemplate,
+  AssetTypeUpdatePayload,
+  Assignee,
+  AuthUser,
+  CreateUserPayload,
+  Dashboard,
+  DeviceSoftware,
+  FieldDefPayload,
+  FieldDefUpdatePayload,
+  HealthResponse,
+  InstallationPayload,
+  InstallationUpdatePayload,
+  ListFilters,
+  ListResult,
+  ManagedUser,
+  PhysicalAsset,
+  SoftwareAsset,
+  SoftwareHistoryEvent,
+  SoftwareInstallation,
+  SoftwareListFilters,
+  SoftwareListResult,
+  SoftwarePayload,
+  TaskListFilters,
+  TaskListResult,
+  TaskNote,
+  TaskTemplatePayload,
+  TaskTemplateUpdatePayload,
+  Team,
+  TeamPayload,
+  TeamUpdatePayload,
+  UpdateUserPayload,
+} from '@abritek/toast-shared';
 
 export class ApiError extends Error {
   status: number;
@@ -16,7 +59,7 @@ export function setAccessTokenGetter(fn: () => Promise<string | null>) {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...((init.headers as Record<string, string>) ?? {}),
+    ...(init.headers as Record<string, string> | undefined),
   };
   if (accessTokenGetter) {
     const token = await accessTokenGetter();
@@ -150,7 +193,9 @@ export function exportAssetsCsv(filters: ListFilters): Promise<void> {
 // Attachments — `basePath` is `/assets/:id/attachments` or `/software-assets/:id/attachments`.
 
 export function attachmentsPath(kind: 'physical' | 'software', ownerId: string): string {
-  return kind === 'physical' ? `/assets/${ownerId}/attachments` : `/software-assets/${ownerId}/attachments`;
+  return kind === 'physical'
+    ? `/assets/${ownerId}/attachments`
+    : `/software-assets/${ownerId}/attachments`;
 }
 
 export function listAttachments(basePath: string): Promise<AssetAttachment[]> {
@@ -192,7 +237,10 @@ export function listSoftware(filters: SoftwareListFilters): Promise<SoftwareList
 }
 
 export function exportSoftwareCsv(filters: SoftwareListFilters): Promise<void> {
-  return downloadFile(`/software-assets/export.csv${toQuery(filters, ['page', 'pageSize'])}`, 'logiciels.csv');
+  return downloadFile(
+    `/software-assets/export.csv${toQuery(filters, ['page', 'pageSize'])}`,
+    'logiciels.csv',
+  );
 }
 
 export function getSoftware(id: string): Promise<SoftwareAsset> {
@@ -204,11 +252,20 @@ export function getSoftwareHistory(id: string): Promise<SoftwareHistoryEvent[]> 
 }
 
 export function createSoftware(payload: SoftwarePayload): Promise<SoftwareAsset> {
-  return request<SoftwareAsset>('/software-assets', { method: 'POST', body: JSON.stringify(payload) });
+  return request<SoftwareAsset>('/software-assets', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 
-export function updateSoftware(id: string, payload: Partial<SoftwarePayload>): Promise<SoftwareAsset> {
-  return request<SoftwareAsset>(`/software-assets/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+export function updateSoftware(
+  id: string,
+  payload: Partial<SoftwarePayload>,
+): Promise<SoftwareAsset> {
+  return request<SoftwareAsset>(`/software-assets/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
 }
 
 export function deactivateSoftware(id: string): Promise<SoftwareAsset> {
@@ -242,13 +299,19 @@ export function updateInstallation(
   installationId: string,
   payload: InstallationUpdatePayload,
 ): Promise<SoftwareInstallation> {
-  return request<SoftwareInstallation>(`/software-assets/${softwareId}/installations/${installationId}`, {
-    method: 'PATCH',
-    body: JSON.stringify(payload),
-  });
+  return request<SoftwareInstallation>(
+    `/software-assets/${softwareId}/installations/${installationId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+  );
 }
 
-export function removeInstallation(softwareId: string, installationId: string): Promise<{ id: string }> {
+export function removeInstallation(
+  softwareId: string,
+  installationId: string,
+): Promise<{ id: string }> {
   return request<{ id: string }>(`/software-assets/${softwareId}/installations/${installationId}`, {
     method: 'DELETE',
   });
@@ -273,10 +336,7 @@ export function createAsset(payload: AssetPayload): Promise<PhysicalAsset> {
   });
 }
 
-export function updateAsset(
-  id: string,
-  payload: Partial<AssetPayload>,
-): Promise<PhysicalAsset> {
+export function updateAsset(id: string, payload: Partial<AssetPayload>): Promise<PhysicalAsset> {
   return request<PhysicalAsset>(`/assets/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
@@ -302,10 +362,7 @@ export function createUser(payload: CreateUserPayload): Promise<ManagedUser> {
   });
 }
 
-export function updateUser(
-  id: string,
-  payload: UpdateUserPayload,
-): Promise<ManagedUser> {
+export function updateUser(id: string, payload: UpdateUserPayload): Promise<ManagedUser> {
   return request<ManagedUser>(`/users/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
@@ -329,10 +386,7 @@ export function createAssetType(payload: AssetTypePayload): Promise<AssetType> {
   });
 }
 
-export function updateAssetType(
-  id: string,
-  payload: AssetTypeUpdatePayload,
-): Promise<AssetType> {
+export function updateAssetType(id: string, payload: AssetTypeUpdatePayload): Promise<AssetType> {
   return request<AssetType>(`/asset-types/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
@@ -417,20 +471,14 @@ export function listAssetTasks(assetId: string): Promise<AssetTask[]> {
   return request<AssetTask[]>(`/assets/${assetId}/tasks`);
 }
 
-export function createAssetTask(
-  assetId: string,
-  payload: AssetTaskPayload,
-): Promise<AssetTask> {
+export function createAssetTask(assetId: string, payload: AssetTaskPayload): Promise<AssetTask> {
   return request<AssetTask>(`/assets/${assetId}/tasks`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });
 }
 
-export function updateAssetTask(
-  id: string,
-  payload: AssetTaskUpdatePayload,
-): Promise<AssetTask> {
+export function updateAssetTask(id: string, payload: AssetTaskUpdatePayload): Promise<AssetTask> {
   return request<AssetTask>(`/asset-tasks/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
@@ -479,7 +527,12 @@ export function deleteTaskNote(taskId: string, noteId: string): Promise<{ id: st
   return request<{ id: string }>(`/asset-tasks/${taskId}/notes/${noteId}`, { method: 'DELETE' });
 }
 
-export function taskNoteFilePath(taskId: string, noteId: string, fileId: string, inline = true): string {
+export function taskNoteFilePath(
+  taskId: string,
+  noteId: string,
+  fileId: string,
+  inline = true,
+): string {
   return `/asset-tasks/${taskId}/notes/${noteId}/files/${fileId}/download${inline ? '?inline=1' : ''}`;
 }
 

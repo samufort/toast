@@ -61,14 +61,22 @@ export function ChartCard({
         </div>
         {action && <div className="viz-card__tools">{action}</div>}
       </div>
-      <div className="card__body viz-card__body">{empty ? <p className="muted">Aucune donnée.</p> : chart}</div>
+      <div className="card__body viz-card__body">
+        {empty ? <p className="muted">Aucune donnée.</p> : chart}
+      </div>
     </section>
   );
 }
 
 // ---------- tooltip ----------
 
-function Tip({ title, rows }: { title: string; rows: { key?: string; label: string; value: string }[] }) {
+function Tip({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: { key?: string; label: string; value: string }[];
+}) {
   return (
     <div className="viz-tip" role="tooltip">
       <div className="viz-tip__title">{title}</div>
@@ -125,7 +133,10 @@ export function BarList({
               <span className="barlist__value">{format(d.value)}</span>
             </Row>
             {hover === d.key && (
-              <Tip title={d.label} rows={[{ key: color, label: d.secondary ?? '', value: format(d.value) }]} />
+              <Tip
+                title={d.label}
+                rows={[{ key: color, label: d.secondary ?? '', value: format(d.value) }]}
+              />
             )}
           </li>
         );
@@ -183,8 +194,18 @@ export function StackedBarList({
                   {d.label}
                 </span>
                 <span className="barlist__track barlist__track--stack">
-                  {d.a > 0 && <span className="barlist__seg" style={{ width: `${pa}%`, background: colorA }} />}
-                  {d.b > 0 && <span className="barlist__seg" style={{ width: `${pb}%`, background: colorB }} />}
+                  {d.a > 0 && (
+                    <span
+                      className="barlist__seg"
+                      style={{ width: `${pa}%`, background: colorA }}
+                    />
+                  )}
+                  {d.b > 0 && (
+                    <span
+                      className="barlist__seg"
+                      style={{ width: `${pb}%`, background: colorB }}
+                    />
+                  )}
                 </span>
                 <span className="barlist__value">
                   {d.a > 0 && <strong className="text-danger">{d.a}</strong>}
@@ -240,7 +261,12 @@ export function ColumnChart({
 
   return (
     <div className="colchart" onMouseLeave={() => setHover(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="colchart__svg" role="img" aria-labelledby={`${id}-t`}>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="colchart__svg"
+        role="img"
+        aria-labelledby={`${id}-t`}
+      >
         <title id={`${id}-t`}>Évolution mensuelle</title>
         {ticks.map((t) => {
           const y = padT + plotH - (t / niceMax) * plotH;
@@ -296,8 +322,14 @@ export function ColumnChart({
         })}
       </svg>
       {hover !== null && data[hover] && (
-        <div className="colchart__tip" style={{ left: `${((padL + hover * slot + slot / 2) / W) * 100}%` }}>
-          <Tip title={labelOf(data[hover].key)} rows={[{ key: color, label: '', value: format(data[hover].value) }]} />
+        <div
+          className="colchart__tip"
+          style={{ left: `${((padL + hover * slot + slot / 2) / W) * 100}%` }}
+        >
+          <Tip
+            title={labelOf(data[hover].key)}
+            rows={[{ key: color, label: '', value: format(data[hover].value) }]}
+          />
         </div>
       )}
     </div>
@@ -314,7 +346,17 @@ function niceCeil(n: number): number {
 
 // ---------- meter ----------
 
-export function Meter({ label, used, max, onClick }: { label: string; used: number; max: number; onClick?: () => void }) {
+export function Meter({
+  label,
+  used,
+  max,
+  onClick,
+}: {
+  label: string;
+  used: number;
+  max: number;
+  onClick?: () => void;
+}) {
   const ratio = max > 0 ? used / max : 0;
   const pct = Math.min(100, ratio * 100);
   const tone = ratio > 1 ? 'danger' : ratio >= 0.9 ? 'warning' : 'ok';

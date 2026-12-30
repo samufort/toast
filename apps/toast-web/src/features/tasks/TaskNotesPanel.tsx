@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+
+import type { TaskNote, TaskNoteAttachment } from '@abritek/toast-shared';
+
 import {
   createTaskNote,
   deleteTaskNote,
@@ -9,9 +12,8 @@ import {
 } from '@/shared/api/api';
 import { formatBytes, formatDateTime } from '@/shared/labels';
 import { AuthAudio, AuthImage, AuthVideo } from '@/shared/ui/AuthMedia';
-import { useToast } from '@/shared/ui/toast-context';
 import { useConfirm } from '@/shared/ui/confirm-context';
-import type { TaskNote, TaskNoteAttachment } from '@abritek/toast-shared';
+import { useToast } from '@/shared/ui/toast-context';
 
 type Props = {
   taskId: string;
@@ -131,7 +133,7 @@ export function TaskNotesPanel({ taskId, canAct, canManage, currentUserId, onCha
             <li key={n.id} className="note">
               <div className="note__head">
                 <span className="note__author">
-                  {n.author ? n.author.displayName ?? n.author.email : 'Utilisateur retiré'}
+                  {n.author ? (n.author.displayName ?? n.author.email) : 'Utilisateur retiré'}
                 </span>
                 <span className="timeline__meta">{formatDateTime(n.createdAt)}</span>
                 {(canManage || (currentUserId && n.authorId === currentUserId)) && (
@@ -254,7 +256,10 @@ function NoteComposer({
           id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
           file,
           kind,
-          url: kind === 'photo' || kind === 'audio' || kind === 'video' ? URL.createObjectURL(file) : null,
+          url:
+            kind === 'photo' || kind === 'audio' || kind === 'video'
+              ? URL.createObjectURL(file)
+              : null,
         };
       }),
     ]);

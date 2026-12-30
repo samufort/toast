@@ -1,4 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+
+import type {
+  AssetTask,
+  AssetTaskHistoryEvent,
+  AssetTaskStatus,
+  AssetType,
+  AssetTypeFieldDef,
+  AssetTypeTaskTemplate,
+  RecurrenceUnit,
+} from '@abritek/toast-shared';
+
+import { useTeams } from '@/features/teams';
 import {
   assignAssetTask,
   createAssetTask,
@@ -11,23 +23,22 @@ import {
 import {
   ASSET_HISTORY_ACTION_LABEL,
   ASSET_TASK_STATUS_LABEL,
-  RECURRENCE_UNIT_OPTIONS,
   assigneeLabel,
   formatAssetValue,
   formatDateTime,
   formatRecurrence,
+  RECURRENCE_UNIT_OPTIONS,
 } from '@/shared/labels';
 import { Badge } from '@/shared/ui/Badge';
 import { Combobox } from '@/shared/ui/Combobox';
-import { DateInput } from '@/shared/ui/DateInput';
-import { DueBadge } from './DueBadge';
-import { Field } from '@/shared/ui/Field';
-import { TaskNotesPanel } from './TaskNotesPanel';
-import { useTeams } from '@/features/teams';
-import { useAssignees } from './assignees-context';
-import { useToast } from '@/shared/ui/toast-context';
 import { useConfirm } from '@/shared/ui/confirm-context';
-import type { AssetTask, AssetTaskHistoryEvent, AssetTaskStatus, AssetType, AssetTypeFieldDef, AssetTypeTaskTemplate, RecurrenceUnit } from '@abritek/toast-shared';
+import { DateInput } from '@/shared/ui/DateInput';
+import { Field } from '@/shared/ui/Field';
+import { useToast } from '@/shared/ui/toast-context';
+
+import { useAssignees } from './assignees-context';
+import { DueBadge } from './DueBadge';
+import { TaskNotesPanel } from './TaskNotesPanel';
 
 type Props = {
   assetId: string;
@@ -73,10 +84,7 @@ export function AssetTasksCard({
     setLoading(true);
     setError(null);
     try {
-      const [t, tpl] = await Promise.all([
-        listAssetTasks(assetId),
-        listTaskTemplates(typeId),
-      ]);
+      const [t, tpl] = await Promise.all([listAssetTasks(assetId), listTaskTemplates(typeId)]);
       setTasks(t);
       setTemplates(tpl);
     } catch (e) {
@@ -194,7 +202,9 @@ export function AssetTasksCard({
     const task = tasks.find((t) => t.id === taskId);
     const ok = await confirm({
       title: 'Retirer cette tâche de l’actif ?',
-      message: task ? `« ${task.name} » ne sera plus suivie. Son historique reste consultable.` : undefined,
+      message: task
+        ? `« ${task.name} » ne sera plus suivie. Son historique reste consultable.`
+        : undefined,
       confirmLabel: 'Retirer',
     });
     if (!ok) return;
@@ -226,7 +236,7 @@ export function AssetTasksCard({
                 <TaskRow
                   key={task.id}
                   task={task}
-                  teamName={task.teamId ? teamById.get(task.teamId)?.name ?? null : null}
+                  teamName={task.teamId ? (teamById.get(task.teamId)?.name ?? null) : null}
                   canManage={canManage}
                   canAssign={canAssign}
                   canAct={canAssign || (!!currentUserId && task.assigneeId === currentUserId)}
@@ -262,9 +272,7 @@ export function AssetTasksCard({
                           .join(' · ') || '—'}
                       </span>
                     </div>
-                    {tpl.description && (
-                      <p className="task-description">{tpl.description}</p>
-                    )}
+                    {tpl.description && <p className="task-description">{tpl.description}</p>}
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm"
@@ -349,14 +357,10 @@ function TaskRow({
           </div>
           <div className="task-meta task-meta--due">
             <DueBadge dueDate={task.dueDate} status={task.status} />
-            {task.lastDoneAt && (
-              <span>Dernière exécution : {formatDateTime(task.lastDoneAt)}</span>
-            )}
+            {task.lastDoneAt && <span>Dernière exécution : {formatDateTime(task.lastDoneAt)}</span>}
           </div>
         </div>
-        <Badge tone={statusTone(task.status)}>
-          {ASSET_TASK_STATUS_LABEL[task.status]}
-        </Badge>
+        <Badge tone={statusTone(task.status)}>{ASSET_TASK_STATUS_LABEL[task.status]}</Badge>
       </div>
       {task.description && <p className="task-description">{task.description}</p>}
 
@@ -508,9 +512,7 @@ function TaskHistory({ taskId }: { taskId: string }) {
       {events.map((ev) => (
         <li key={ev.id} className="timeline__item">
           <div className="timeline__head">
-            <span
-              className={`timeline__action timeline__action--${ev.action.toLowerCase()}`}
-            >
+            <span className={`timeline__action timeline__action--${ev.action.toLowerCase()}`}>
               {ASSET_HISTORY_ACTION_LABEL[ev.action]}
             </span>
             <span className="timeline__meta">
@@ -562,10 +564,7 @@ function AdHocTaskForm({
   const { teams } = useTeams();
   const { options: assigneeOptions } = useAssignees();
   const [assigneeId, setAssigneeId] = useState<string>('');
-  const teamOptions = useMemo(
-    () => teams.map((t) => ({ value: t.id, label: t.name })),
-    [teams],
-  );
+  const teamOptions = useMemo(() => teams.map((t) => ({ value: t.id, label: t.name })), [teams]);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [teamId, setTeamId] = useState<string>('');

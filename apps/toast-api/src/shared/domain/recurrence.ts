@@ -1,10 +1,11 @@
-import { InvariantViolationError } from './domain-error';
 import type { RecurrenceUnit } from '@abritek/toast-shared';
+
+import { InvariantViolationError } from './domain-error';
 
 /**
  * Recurrence is structured: both `interval` and `unit` must be set together
  * (a real schedule) or both null (a one-off task). Returns the normalized
- * pair to write back, throws BadRequest if only one side is provided.
+ * pair to write back, throws if only one side is provided.
  */
 export function normalizeRecurrence(
   interval: number | null | undefined,
@@ -73,7 +74,5 @@ function addMonthsClamped(y: number, m: number, d: number, months: number): Date
   const lastDay = new Date(
     Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
   ).getUTCDate();
-  return new Date(
-    Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(d, lastDay)),
-  );
+  return new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(d, lastDay)));
 }

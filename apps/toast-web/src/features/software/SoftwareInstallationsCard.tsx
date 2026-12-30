@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+
+import type {
+  InstallationUpdatePayload,
+  PhysicalAsset,
+  SoftwareAsset,
+  SoftwareInstallation,
+} from '@abritek/toast-shared';
+
+import { useAssetTypes } from '@/features/asset-types';
 import {
   addInstallation,
   listAssets,
@@ -10,12 +19,10 @@ import {
 import { formatDate, formatPrice, formatSeats } from '@/shared/labels';
 import { Badge } from '@/shared/ui/Badge';
 import { Combobox } from '@/shared/ui/Combobox';
+import { useConfirm } from '@/shared/ui/confirm-context';
 import { DateInput } from '@/shared/ui/DateInput';
 import { Field } from '@/shared/ui/Field';
-import { useAssetTypes } from '@/features/asset-types';
 import { useToast } from '@/shared/ui/toast-context';
-import { useConfirm } from '@/shared/ui/confirm-context';
-import type { InstallationUpdatePayload, PhysicalAsset, SoftwareAsset, SoftwareInstallation } from '@abritek/toast-shared';
 
 function seatLabel(i: SoftwareInstallation): string {
   if (i.assigneeName && i.physicalAsset) return `${i.assigneeName} (${i.physicalAsset.identifier})`;
@@ -43,7 +50,12 @@ type Props = {
  * seat by seat over time (the price adds to the licence price). The device
  * picker loads the active inventory once (up to 200 devices).
  */
-export function SoftwareInstallationsCard({ software, canManage, canReadAssets, onChanged }: Props) {
+export function SoftwareInstallationsCard({
+  software,
+  canManage,
+  canReadAssets,
+  onChanged,
+}: Props) {
   const { byId: typeById } = useAssetTypes();
   const toast = useToast();
   const confirm = useConfirm();
@@ -94,7 +106,8 @@ export function SoftwareInstallationsCard({ software, canManage, canReadAssets, 
         .filter((d) => !installedIds.has(d.id))
         .map((d) => ({
           value: d.id,
-          label: `${d.identifier} — ${typeById.get(d.typeId)?.label ?? ''} ${d.brand} ${d.model}`.trim(),
+          label:
+            `${d.identifier} — ${typeById.get(d.typeId)?.label ?? ''} ${d.brand} ${d.model}`.trim(),
         })),
     [devices, installedIds, typeById],
   );
@@ -103,7 +116,9 @@ export function SoftwareInstallationsCard({ software, canManage, canReadAssets, 
   const seats = formatSeats(used, software.seats);
   const full = software.seats !== null && used >= software.seats;
   const canAdd = Boolean(assigneeName.trim() || deviceId);
-  const anyDetails = (items ?? []).some((i) => i.purchaseDate || i.priceCents !== null || i.licenseKey);
+  const anyDetails = (items ?? []).some(
+    (i) => i.purchaseDate || i.priceCents !== null || i.licenseKey,
+  );
   const seatTotal = (items ?? []).reduce((sum, i) => sum + (i.priceCents ?? 0), 0);
 
   const onAdd = async () => {
@@ -179,14 +194,23 @@ export function SoftwareInstallationsCard({ software, canManage, canReadAssets, 
       <div className="form-section__title">
         Attributions — {seats.text} {software.seats === null ? '' : 'postes'}
         {seats.over && <Badge tone="danger">Dépassement</Badge>}
-        {seatTotal > 0 && <span className="muted"> · {formatPrice(seatTotal)} de prix propres aux postes</span>}
+        {seatTotal > 0 && (
+          <span className="muted"> · {formatPrice(seatTotal)} de prix propres aux postes</span>
+        )}
       </div>
       {error && <div className="banner banner--error">{error}</div>}
 
       {canManage && (
         <div className="install-form">
           <div className="field-row field-row--3">
-            <Field label="Personne" hint={full ? 'Toutes les licences sont utilisées' : 'Nom de l’employé (logiciels infonuagiques)'}>
+            <Field
+              label="Personne"
+              hint={
+                full
+                  ? 'Toutes les licences sont utilisées'
+                  : 'Nom de l’employé (logiciels infonuagiques)'
+              }
+            >
               <input
                 className="input"
                 value={assigneeName}
@@ -207,7 +231,11 @@ export function SoftwareInstallationsCard({ software, canManage, canReadAssets, 
               />
             </Field>
             <Field label="Date d’attribution">
-              <DateInput value={installedAt} onChange={(e) => setInstalledAt(e.target.value)} disabled={full} />
+              <DateInput
+                value={installedAt}
+                onChange={(e) => setInstalledAt(e.target.value)}
+                disabled={full}
+              />
             </Field>
           </div>
           <button
@@ -220,7 +248,11 @@ export function SoftwareInstallationsCard({ software, canManage, canReadAssets, 
           {detailsOpen && (
             <div className="field-row field-row--3">
               <Field label="Date d’achat du poste" hint="Si différente de celle de la licence">
-                <DateInput value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} disabled={full} />
+                <DateInput
+                  value={purchaseDate}
+                  onChange={(e) => setPurchaseDate(e.target.value)}
+                  disabled={full}
+                />
               </Field>
               <Field label="Prix du poste (CAD)" hint="S’ajoute au prix de la licence, par période">
                 <input
@@ -245,11 +277,22 @@ export function SoftwareInstallationsCard({ software, canManage, canReadAssets, 
             </div>
           )}
           <Field label="Notes">
-            <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} disabled={full} />
+            <input
+              className="input"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              maxLength={1000}
+              disabled={full}
+            />
           </Field>
           <div className="form-actions">
             <div className="form-actions__right">
-              <button type="button" className="btn btn--primary btn--sm" disabled={busy || !canAdd || full} onClick={() => void onAdd()}>
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                disabled={busy || !canAdd || full}
+                onClick={() => void onAdd()}
+              >
                 Attribuer un poste
               </button>
             </div>
@@ -267,8 +310,14 @@ export function SoftwareInstallationsCard({ software, canManage, canReadAssets, 
         <>
           {anyDetails && (
             <div className="form-actions" style={{ marginTop: 0 }}>
-              <span className="muted">Certains postes ont leur propre date d’achat, prix ou clé.</span>
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowKeys((v) => !v)}>
+              <span className="muted">
+                Certains postes ont leur propre date d’achat, prix ou clé.
+              </span>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => setShowKeys((v) => !v)}
+              >
                 {showKeys ? 'Masquer les clés' : 'Afficher les clés'}
               </button>
             </div>
@@ -299,8 +348,17 @@ export function SoftwareInstallationsCard({ software, canManage, canReadAssets, 
                       onSave={(payload) => void onSaveEdit(i, payload)}
                     />
                   ) : (
-                    <tr key={i.id} className={i.physicalAsset && !i.physicalAsset.active ? 'is-inactive' : ''}>
-                      <td>{i.assigneeName ? <strong>{i.assigneeName}</strong> : <span className="muted">—</span>}</td>
+                    <tr
+                      key={i.id}
+                      className={i.physicalAsset && !i.physicalAsset.active ? 'is-inactive' : ''}
+                    >
+                      <td>
+                        {i.assigneeName ? (
+                          <strong>{i.assigneeName}</strong>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
                       <td>
                         {i.physicalAsset ? (
                           <>
@@ -312,7 +370,8 @@ export function SoftwareInstallationsCard({ software, canManage, canReadAssets, 
                               <span className="table__id">{i.physicalAsset.identifier}</span>
                             )}
                             <div className="muted table__sub">
-                              {typeById.get(i.physicalAsset.typeId)?.label ?? ''} {i.physicalAsset.brand} {i.physicalAsset.model}
+                              {typeById.get(i.physicalAsset.typeId)?.label ?? ''}{' '}
+                              {i.physicalAsset.brand} {i.physicalAsset.model}
                               {!i.physicalAsset.active && ' · inactif'}
                             </div>
                           </>
@@ -321,21 +380,55 @@ export function SoftwareInstallationsCard({ software, canManage, canReadAssets, 
                         )}
                       </td>
                       <td>{i.installedAt ? formatDate(i.installedAt) : '—'}</td>
-                      {anyDetails && <td>{i.purchaseDate ? formatDate(i.purchaseDate) : <span className="muted">—</span>}</td>}
-                      {anyDetails && <td>{i.priceCents !== null ? formatPrice(i.priceCents) : <span className="muted">—</span>}</td>}
+                      {anyDetails && (
+                        <td>
+                          {i.purchaseDate ? (
+                            formatDate(i.purchaseDate)
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                      )}
+                      {anyDetails && (
+                        <td>
+                          {i.priceCents !== null ? (
+                            formatPrice(i.priceCents)
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                      )}
                       {anyDetails && (
                         <td className="input--mono">
-                          {i.licenseKey ? (showKeys ? i.licenseKey : '••••••••') : <span className="muted">—</span>}
+                          {i.licenseKey ? (
+                            showKeys ? (
+                              i.licenseKey
+                            ) : (
+                              '••••••••'
+                            )
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
                         </td>
                       )}
                       <td>{i.notes ?? '—'}</td>
                       {canManage && (
                         <td>
                           <div className="table__actions">
-                            <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => setEditingId(i.id)}>
+                            <button
+                              type="button"
+                              className="btn btn--ghost btn--sm"
+                              disabled={busy}
+                              onClick={() => setEditingId(i.id)}
+                            >
                               Modifier
                             </button>
-                            <button type="button" className="btn btn--danger btn--sm" disabled={busy} onClick={() => void onRemove(i)}>
+                            <button
+                              type="button"
+                              className="btn btn--danger btn--sm"
+                              disabled={busy}
+                              onClick={() => void onRemove(i)}
+                            >
                               Retirer
                             </button>
                           </div>
@@ -368,9 +461,15 @@ function SeatEditRow({
   onSave: (payload: InstallationUpdatePayload) => void;
 }) {
   const [assigneeName, setAssigneeName] = useState(inst.assigneeName ?? '');
-  const [installedAt, setInstalledAt] = useState(inst.installedAt ? inst.installedAt.slice(0, 10) : '');
-  const [purchaseDate, setPurchaseDate] = useState(inst.purchaseDate ? inst.purchaseDate.slice(0, 10) : '');
-  const [priceInput, setPriceInput] = useState(inst.priceCents !== null ? (inst.priceCents / 100).toFixed(2) : '');
+  const [installedAt, setInstalledAt] = useState(
+    inst.installedAt ? inst.installedAt.slice(0, 10) : '',
+  );
+  const [purchaseDate, setPurchaseDate] = useState(
+    inst.purchaseDate ? inst.purchaseDate.slice(0, 10) : '',
+  );
+  const [priceInput, setPriceInput] = useState(
+    inst.priceCents !== null ? (inst.priceCents / 100).toFixed(2) : '',
+  );
   const [licenseKey, setLicenseKey] = useState(inst.licenseKey ?? '');
   const [notes, setNotes] = useState(inst.notes ?? '');
 
@@ -378,12 +477,18 @@ function SeatEditRow({
     <tr className="seat-edit">
       <td colSpan={colSpan}>
         <div className="install-form">
-          <div className="form-section__title">
-            Modifier le poste — {seatLabel(inst)}
-          </div>
+          <div className="form-section__title">Modifier le poste — {seatLabel(inst)}</div>
           <div className="field-row field-row--3">
-            <Field label="Personne" hint={inst.physicalAsset ? 'Facultatif pour un poste lié à un appareil' : 'Requis'}>
-              <input className="input" value={assigneeName} onChange={(e) => setAssigneeName(e.target.value)} maxLength={128} />
+            <Field
+              label="Personne"
+              hint={inst.physicalAsset ? 'Facultatif pour un poste lié à un appareil' : 'Requis'}
+            >
+              <input
+                className="input"
+                value={assigneeName}
+                onChange={(e) => setAssigneeName(e.target.value)}
+                maxLength={128}
+              />
             </Field>
             <Field label="Date d’attribution">
               <DateInput value={installedAt} onChange={(e) => setInstalledAt(e.target.value)} />
@@ -394,17 +499,39 @@ function SeatEditRow({
           </div>
           <div className="field-row field-row--3">
             <Field label="Prix du poste (CAD)" hint="S’ajoute au prix de la licence">
-              <input className="input" inputMode="decimal" value={priceInput} onChange={(e) => setPriceInput(e.target.value)} placeholder="0,00" />
+              <input
+                className="input"
+                inputMode="decimal"
+                value={priceInput}
+                onChange={(e) => setPriceInput(e.target.value)}
+                placeholder="0,00"
+              />
             </Field>
             <Field label="Clé propre au poste">
-              <input className="input input--mono" value={licenseKey} onChange={(e) => setLicenseKey(e.target.value)} maxLength={512} autoComplete="off" />
+              <input
+                className="input input--mono"
+                value={licenseKey}
+                onChange={(e) => setLicenseKey(e.target.value)}
+                maxLength={512}
+                autoComplete="off"
+              />
             </Field>
             <Field label="Notes">
-              <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} />
+              <input
+                className="input"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                maxLength={1000}
+              />
             </Field>
           </div>
           <div className="form-actions">
-            <button type="button" className="btn btn--ghost btn--sm" onClick={onCancel} disabled={busy}>
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              onClick={onCancel}
+              disabled={busy}
+            >
               Annuler
             </button>
             <div className="form-actions__right">

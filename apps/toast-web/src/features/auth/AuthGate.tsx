@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+
 import { useAuth } from './AuthProvider';
 
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -20,9 +21,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <div className="auth-screen">
         <div className="auth-screen__card">
           <div className="auth-screen__brand">Toast</div>
-          <p className="auth-screen__lead">
-            Gestion d’actifs IT — connexion requise.
-          </p>
+          <p className="auth-screen__lead">Gestion d’actifs IT — connexion requise.</p>
           <button
             type="button"
             className="btn btn--primary auth-screen__cta"
@@ -42,14 +41,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <div className="auth-screen__brand">Toast</div>
           <h2>Accès non autorisé</h2>
           <p className="auth-screen__lead">
-            Votre compte n’est pas autorisé à utiliser Toast. Contactez un
-            administrateur pour obtenir un accès.
+            Votre compte n’est pas autorisé à utiliser Toast. Contactez un administrateur pour
+            obtenir un accès.
           </p>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => void signOut()}
-          >
+          <button type="button" className="btn btn--ghost" onClick={() => void signOut()}>
             Se déconnecter
           </button>
         </div>
@@ -71,11 +66,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           >
             Réessayer
           </button>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => void signOut()}
-          >
+          <button type="button" className="btn btn--ghost" onClick={() => void signOut()}>
             Se déconnecter
           </button>
         </div>

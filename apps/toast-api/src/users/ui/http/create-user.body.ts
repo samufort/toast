@@ -1,3 +1,4 @@
+import { Permission } from '@prisma/client';
 import {
   ArrayUnique,
   IsArray,
@@ -8,7 +9,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
-import { Permission } from '@prisma/client';
+
 import type { CreateUserPayload } from '@abritek/toast-shared';
 
 export class CreateUserBody implements CreateUserPayload {

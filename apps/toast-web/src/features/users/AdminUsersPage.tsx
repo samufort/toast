@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { createUser, deleteUser, listUsers, updateUser } from '@/shared/api/api';
-import { PERMISSION_CATALOGUE, formatDate } from '@/shared/labels';
-import { useAuth } from '@/features/auth';
-import { useConfirm } from '@/shared/ui/confirm-context';
-import { usePageTitle } from '@/shared/hooks';
+
 import type { ManagedUser, Permission } from '@abritek/toast-shared';
+
+import { useAuth } from '@/features/auth';
+import { createUser, deleteUser, listUsers, updateUser } from '@/shared/api/api';
+import { usePageTitle } from '@/shared/hooks';
+import { formatDate, PERMISSION_CATALOGUE } from '@/shared/labels';
+import { useConfirm } from '@/shared/ui/confirm-context';
 
 export function AdminUsersPage() {
   const { user: me } = useAuth();
@@ -65,7 +67,8 @@ export function AdminUsersPage() {
   const onDelete = async (id: string, email: string) => {
     const ok = await confirm({
       title: `Supprimer l’accès de ${email} ?`,
-      message: 'La personne ne pourra plus se connecter. Ses actions passées restent dans l’historique.',
+      message:
+        'La personne ne pourra plus se connecter. Ses actions passées restent dans l’historique.',
     });
     if (!ok) return;
     setBusyId(id);
@@ -82,9 +85,7 @@ export function AdminUsersPage() {
 
   const togglePerm = (u: ManagedUser, perm: Permission) => {
     const has = u.permissions.includes(perm);
-    const next = has
-      ? u.permissions.filter((p) => p !== perm)
-      : [...u.permissions, perm];
+    const next = has ? u.permissions.filter((p) => p !== perm) : [...u.permissions, perm];
     void onPatch(u.id, { permissions: next });
   };
 
@@ -152,9 +153,7 @@ export function AdminUsersPage() {
                             type="checkbox"
                             checked={u.isAdmin}
                             disabled={isSelf || busy}
-                            onChange={(e) =>
-                              void onPatch(u.id, { isAdmin: e.target.checked })
-                            }
+                            onChange={(e) => void onPatch(u.id, { isAdmin: e.target.checked })}
                           />
                         </label>
                       </td>

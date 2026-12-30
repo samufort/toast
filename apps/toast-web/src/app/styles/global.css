@@ -32,11 +32,19 @@ h4 {
   color: var(--color-text);
 }
 
-h1 { font-size: var(--fs-2xl); }
-h2 { font-size: var(--fs-xl); }
-h3 { font-size: var(--fs-lg); }
+h1 {
+  font-size: var(--fs-2xl);
+}
+h2 {
+  font-size: var(--fs-xl);
+}
+h3 {
+  font-size: var(--fs-lg);
+}
 
-p { margin: 0; }
+p {
+  margin: 0;
+}
 
 a {
   color: var(--color-text-link);

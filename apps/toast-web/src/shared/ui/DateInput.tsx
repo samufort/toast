@@ -1,9 +1,4 @@
-import {
-  forwardRef,
-  type FocusEvent,
-  type InputHTMLAttributes,
-  type MouseEvent,
-} from 'react';
+import { forwardRef, type FocusEvent, type InputHTMLAttributes, type MouseEvent } from 'react';
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>;
 
@@ -19,10 +14,7 @@ function openPicker(el: HTMLInputElement) {
   }
 }
 
-export const DateInput = forwardRef<HTMLInputElement, Props>(function DateInput(
-  props,
-  ref,
-) {
+export const DateInput = forwardRef<HTMLInputElement, Props>(function DateInput(props, ref) {
   const handleClick = (e: MouseEvent<HTMLInputElement>) => {
     props.onClick?.(e);
     if (e.defaultPrevented) return;

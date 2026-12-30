@@ -4,19 +4,25 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { AssetHistoryAction, AssetTaskStatus, Prisma } from '@prisma/client';
+
 import {
-  AssetHistoryAction,
-  AssetTaskStatus,
-  Prisma,
-} from '@prisma/client';
-import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
+  hasPermission,
+  type AssetTaskAssignPayload,
+  type AssetTaskPayload,
+  type AssetTaskTransitionPayload,
+  type AssetTaskUpdatePayload,
+  type AuthUser,
+  type TaskListFilters,
+} from '@abritek/toast-shared';
+
 import {
   addRecurrence,
   normalizeRecurrence,
   toDateOnly,
   todayUtc,
 } from '../../shared/domain/recurrence';
-import { type AssetTaskAssignPayload, type AssetTaskPayload, type AssetTaskTransitionPayload, type AssetTaskUpdatePayload, type AuthUser, type TaskListFilters, hasPermission } from '@abritek/toast-shared';
+import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
 
 function statusToAction(status: AssetTaskStatus): AssetHistoryAction {
   switch (status) {
@@ -61,7 +67,7 @@ const TASK_LIST_INCLUDE = {
 export type TaskWithAssignee = Prisma.AssetTaskGetPayload<{ include: typeof TASK_INCLUDE }>;
 
 function assigneeName(u: { displayName: string | null; email: string } | null): string | null {
-  return u ? u.displayName ?? u.email : null;
+  return u ? (u.displayName ?? u.email) : null;
 }
 
 @Injectable()
@@ -141,11 +147,7 @@ export class AssetTasksService {
     });
   }
 
-  async create(
-    assetId: string,
-    dto: AssetTaskPayload,
-    actor: AuthUser,
-  ): Promise<TaskWithAssignee> {
+  async create(assetId: string, dto: AssetTaskPayload, actor: AuthUser): Promise<TaskWithAssignee> {
     await this.assertAssetExists(assetId);
 
     let name = dto.name?.trim();
@@ -168,14 +170,11 @@ export class AssetTasksService {
       teamId = dto.teamId === undefined ? tpl.teamId : teamId;
       intervalSource =
         dto.recurrenceInterval === undefined ? tpl.recurrenceInterval : intervalSource;
-      unitSource =
-        dto.recurrenceUnit === undefined ? tpl.recurrenceUnit : unitSource;
+      unitSource = dto.recurrenceUnit === undefined ? tpl.recurrenceUnit : unitSource;
     }
 
     if (!name) {
-      throw new BadRequestException(
-        'Le nom de la tâche est requis (ou utilisez un modèle).',
-      );
+      throw new BadRequestException('Le nom de la tâche est requis (ou utilisez un modèle).');
     }
     if (teamId) await this.assertTeamExists(teamId);
     const assigneeId = dto.assigneeId ?? null;
@@ -235,36 +234,30 @@ export class AssetTasksService {
     const existing = await this.get(id);
     if (dto.teamId) await this.assertTeamExists(dto.teamId);
     const interval =
-      dto.recurrenceInterval === undefined
-        ? existing.recurrenceInterval
-        : dto.recurrenceInterval;
-    const unit =
-      dto.recurrenceUnit === undefined ? existing.recurrenceUnit : dto.recurrenceUnit;
+      dto.recurrenceInterval === undefined ? existing.recurrenceInterval : dto.recurrenceInterval;
+    const unit = dto.recurrenceUnit === undefined ? existing.recurrenceUnit : dto.recurrenceUnit;
     const rec = normalizeRecurrence(interval, unit);
     return this.prisma.assetTask.update({
       where: { id },
       include: TASK_INCLUDE,
       data: {
         name: dto.name?.trim() ?? undefined,
-        description:
-          dto.description === undefined
-            ? undefined
-            : dto.description?.trim() || null,
-        teamId: dto.teamId === undefined ? undefined : dto.teamId ?? null,
+        description: dto.description === undefined ? undefined : dto.description?.trim() || null,
+        teamId: dto.teamId === undefined ? undefined : (dto.teamId ?? null),
         recurrenceInterval: rec.interval,
         recurrenceUnit: rec.unit,
         dueDate:
-          dto.dueDate === undefined
-            ? undefined
-            : dto.dueDate
-              ? toDateOnly(dto.dueDate)
-              : null,
+          dto.dueDate === undefined ? undefined : dto.dueDate ? toDateOnly(dto.dueDate) : null,
       },
     });
   }
 
   /** (Re)assign a task. Audited as TASK_ASSIGNED with the names in `changes`. */
-  async assign(id: string, dto: AssetTaskAssignPayload, actor: AuthUser): Promise<TaskWithAssignee> {
+  async assign(
+    id: string,
+    dto: AssetTaskAssignPayload,
+    actor: AuthUser,
+  ): Promise<TaskWithAssignee> {
     const existing = await this.get(id);
     if (!existing.active) {
       throw new BadRequestException('Cette tâche a été retirée et ne peut plus être assignée.');
@@ -396,9 +389,7 @@ export class AssetTasksService {
   private assertCanAct(task: TaskWithAssignee, actor: AuthUser): void {
     if (hasPermission(actor, 'TASK_ASSIGN')) return;
     if (task.assigneeId === actor.id) return;
-    throw new ForbiddenException(
-      'Vous ne pouvez agir que sur les tâches qui vous sont assignées.',
-    );
+    throw new ForbiddenException('Vous ne pouvez agir que sur les tâches qui vous sont assignées.');
   }
 
   private assertCanSee(task: TaskWithAssignee, actor: AuthUser): void {

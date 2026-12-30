@@ -7,9 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+
+import type { Assignee } from '@abritek/toast-shared';
+
 import { useAuth } from '@/features/auth';
 import { listAssignees } from '@/shared/api/api';
-import type { Assignee } from '@abritek/toast-shared';
 
 type AssigneesContextValue = {
   /** Empty when the current user lacks TASK_ASSIGN (the endpoint is gated). */

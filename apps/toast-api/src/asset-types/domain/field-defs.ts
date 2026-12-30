@@ -1,5 +1,6 @@
-import { InvariantViolationError } from '../../shared/domain/domain-error';
 import type { AssetFieldKind, FieldDefOption } from '@abritek/toast-shared';
+
+import { InvariantViolationError } from '../../shared/domain/domain-error';
 
 /** PhysicalAsset built-in columns — admins cannot shadow these as custom-field keys. */
 export const RESERVED_KEYS = new Set<string>([
@@ -58,14 +59,13 @@ export function slugifyKey(label: string): string {
     .slice(0, 48);
 }
 
-export function normalizeOptions(
-  kind: AssetFieldKind,
-  raw: unknown,
-): FieldDefOption[] {
+export function normalizeOptions(kind: AssetFieldKind, raw: unknown): FieldDefOption[] {
   if (kind !== 'SELECT') return [];
 
   if (!Array.isArray(raw) || raw.length === 0) {
-    throw new InvariantViolationError('Une liste d’options non vide est requise pour le type SELECT.');
+    throw new InvariantViolationError(
+      'Une liste d’options non vide est requise pour le type SELECT.',
+    );
   }
 
   const seen = new Set<string>();
@@ -81,7 +81,9 @@ export function normalizeOptions(
       );
     }
     if (typeof label !== 'string' || label.trim().length === 0 || label.length > 128) {
-      throw new InvariantViolationError('Le « label » d’une option doit être une chaîne (1-128 caractères).');
+      throw new InvariantViolationError(
+        'Le « label » d’une option doit être une chaîne (1-128 caractères).',
+      );
     }
     if (seen.has(value)) {
       throw new InvariantViolationError(`Valeurs d’option en double : « ${value} ».`);

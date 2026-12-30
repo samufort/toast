@@ -6,7 +6,13 @@ import { Badge } from '@/shared/ui/Badge';
  * With `autoRenew` the date is informational (the vendor renews), so the tone
  * stays neutral and the label says so instead of alarming.
  */
-export function ExpiryBadge({ expiryDate, autoRenew = false }: { expiryDate: string | null; autoRenew?: boolean }) {
+export function ExpiryBadge({
+  expiryDate,
+  autoRenew = false,
+}: {
+  expiryDate: string | null;
+  autoRenew?: boolean;
+}) {
   if (!expiryDate) return <span className="muted">—</span>;
   const state = expiryState(expiryDate);
   if (autoRenew) {

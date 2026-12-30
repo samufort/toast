@@ -27,7 +27,14 @@ export type DashboardSoftware = {
   annualCostCents: number;
   oneTimeCents: number;
   byCategory: { category: SoftwareCategory; count: number; annualCostCents: number }[];
-  expiring: { id: string; name: string; publisher: string; version: string | null; expiryDate: string; autoRenew: boolean }[];
+  expiring: {
+    id: string;
+    name: string;
+    publisher: string;
+    version: string | null;
+    expiryDate: string;
+    autoRenew: boolean;
+  }[];
   expiredCount: number;
   manualExpiring: number;
   seats: { id: string; name: string; seats: number; used: number }[];

@@ -1,14 +1,11 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  ForbiddenException,
-  Injectable,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { Request } from 'express';
 import { Permission } from '@prisma/client';
+import type { Request } from 'express';
+
+import { hasPermission, type AuthUser } from '@abritek/toast-shared';
+
 import { PERMISSIONS_KEY } from '../../../shared/ui/http/permissions.decorator';
-import { type AuthUser, hasPermission } from '@abritek/toast-shared';
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {

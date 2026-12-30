@@ -1,3 +1,4 @@
+import { OwnerType, Sector } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsDateString,
@@ -11,52 +12,81 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { OwnerType, Sector } from '@prisma/client';
+
 import type { AssetUpdatePayload } from '@abritek/toast-shared';
 
 export class UpdateAssetBody implements AssetUpdatePayload {
-  @IsOptional() @IsString() @MinLength(1) @MaxLength(64)
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
   identifier?: string;
 
-  @IsOptional() @IsUUID()
+  @IsOptional()
+  @IsUUID()
   typeId?: string;
 
-  @IsOptional() @IsString() @MinLength(1) @MaxLength(128)
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
   brand?: string;
 
-  @IsOptional() @IsString() @MinLength(1) @MaxLength(128)
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
   model?: string;
 
-  @IsOptional() @IsDateString()
+  @IsOptional()
+  @IsDateString()
   purchaseDate?: string;
 
-  @IsOptional() @IsString() @MinLength(1) @MaxLength(128)
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
   supplier?: string;
 
-  @IsOptional() @IsInt() @IsPositive() @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  @Type(() => Number)
   priceCents?: number;
 
-  @IsOptional() @IsEnum(OwnerType)
+  @IsOptional()
+  @IsEnum(OwnerType)
   ownerType?: OwnerType;
 
-  @IsOptional() @IsString() @MaxLength(128)
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
   ownerEmployee?: string | null;
 
-  @IsOptional() @IsEnum(Sector)
+  @IsOptional()
+  @IsEnum(Sector)
   ownerSector?: Sector | null;
 
-  @IsOptional() @IsDateString()
+  @IsOptional()
+  @IsDateString()
   warrantyEndDate?: string | null;
 
-  @IsOptional() @IsString() @MaxLength(64)
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
   prextraInvoice?: string | null;
 
-  @IsOptional() @IsString() @MaxLength(128)
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
   serialNumber?: string | null;
 
-  @IsOptional() @IsString() @MaxLength(128)
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
   label?: string | null;
 
-  @IsOptional() @IsObject()
+  @IsOptional()
+  @IsObject()
   customFields?: Record<string, string | number | boolean | null>;
 }

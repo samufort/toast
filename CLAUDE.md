@@ -74,30 +74,39 @@ docker-compose.yml         Postgres 16 for local dev
 ## Key decisions
 
 ### ORM: Prisma (not TypeORM, not Drizzle)
+
 Picked for end-to-end type safety on filterable queries (the bulk of dashboards and list views). Raw SQL via `$queryRaw` is the explicit escape hatch for graphs/analytics where window functions or CTEs are needed.
 
 ### Soft delete only
+
 "Delete" = `active = false`, for both assets and tasks. There is no hard-delete endpoint for either. Reactivate assets via `POST /api/assets/:id/reactivate`. The asset list endpoint accepts `?active=true|false` (omit → all). Asset types, field defs, task templates, teams, users and attachments **are** hard-deleted (admin config or raw files, not operational data), with FK `Restrict` guarding anything still in use and an `AssetHistory` row recording attachment removals.
 
 ### Money as Int cents
+
 `priceCents: Int` in the schema. Form converts on submit (`priceInput` string → `priceCents`). Avoids `Decimal` JSON serialization pain.
 
 ### Type-specific fields = admin-defined field defs + a `customFields` JSON column
+
 Earlier versions had hardcoded nullable columns per type (`monitorTouch`, `phoneFactory`, …). That was replaced by `AssetTypeFieldDef` rows so admins can add a type or a field without a migration. On every create/update, `assets.service.ts` loads the field defs of the asset's current `typeId`, **drops keys that have no def** (so changing type cleans up stale values, never throws), coerces each value to its `kind`, validates `SELECT` values against `options`, and rejects missing `required` fields with a French 400. The form renders custom inputs from the defs (`<Combobox>` for `SELECT`).
 
 ### Owner is discriminated, not free-form
+
 `ownerType` enum + `ownerEmployee` (text) **xor** `ownerSector` (enum). Service validates the pairing. **Employee is intentionally still free text** — the original spec says it'll be sourced from an employee list later; that's a planned migration to a FK.
 
 ### Asset history: per-event diff, transactional, actor-attributed
+
 Every change writes a row to `AssetHistory` `{ assetId, actorId (nullable, SetNull), action, changes Json, taskId?, notes?, createdAt }` in the **same `prisma.$transaction`** as the mutation — we never want a write that drifts from its audit row. `action` is `CREATED | UPDATED | DEACTIVATED | REACTIVATED | TASK_SCHEDULED | TASK_DONE | TASK_CANCELLED | TASK_ASSIGNED | ATTACHMENT_ADDED | ATTACHMENT_REMOVED | TASK_NOTE_ADDED | TASK_NOTE_REMOVED`. `changes` is `{}` for everything except `UPDATED`, where it stores a **diff** (`{ fieldName: { from, to } }`) computed against the existing row over the `DIFF_FIELDS` whitelist in `assets.service.ts` **plus every key of `customFields`** (union of before/after keys). Diff > snapshot: smaller, makes the UI trivial ("Prix : 100,00 $ → 120,00 $"), and the `UPDATED` row is skipped entirely when nothing changed. The active flag is not in the diff — flips have their own dedicated actions. Legacy assets created before this feature have no `CREATED` row; the history panel falls back to a synthetic entry derived from `PhysicalAsset.createdAt`. Legacy `UPDATED` rows store the type change under `type` with the old enum string (e.g. `"MONITOR"`); `labels.ts` resolves both `typeId` (UUID) and `type` (key) to the current label.
 
 **When adding a built-in PhysicalAsset column, update both `DIFF_FIELDS` (backend) and `ASSET_FIELD_LABEL` (frontend `labels.ts`).** Custom fields need nothing — they're diffed by key and labelled from their field def.
 
 ### Tasks: template → activation → transitions, all audited
-Templates live on the type and are only *suggestions*. On the asset form, `AssetTasksCard` shows the type's templates; activating one calls `POST /api/assets/:id/tasks` with `templateId`, which copies the template's name/description/team/recurrence onto a new `AssetTask` (any field in the DTO overrides the template). Ad-hoc tasks omit `templateId` and must supply `name`. Status changes go through `POST /api/asset-tasks/:id/transition` `{ status, notes?, dueDate? }`, which writes the matching `TASK_*` history row in the same transaction. A deactivated task (`DELETE /api/asset-tasks/:id`) can no longer be transitioned.
+
+Templates live on the type and are only _suggestions_. On the asset form, `AssetTasksCard` shows the type's templates; activating one calls `POST /api/assets/:id/tasks` with `templateId`, which copies the template's name/description/team/recurrence onto a new `AssetTask` (any field in the DTO overrides the template). Ad-hoc tasks omit `templateId` and must supply `name`. Status changes go through `POST /api/asset-tasks/:id/transition` `{ status, notes?, dueDate? }`, which writes the matching `TASK_*` history row in the same transaction. A deactivated task (`DELETE /api/asset-tasks/:id`) can no longer be transitioned.
 
 ### Recurrence → due dates: floating schedule, re-armed on DONE
+
 Date-only math lives in `asset-types/recurrence.shared.ts` (`todayUtc`, `toDateOnly`, `addRecurrence`) and is done in **UTC** because `@db.Date` round-trips through Prisma as UTC-midnight Dates; month/year steps clamp to the last day of the month (Jan 31 + 1 month = Feb 28). Rules, all in `asset-tasks.service.ts`:
+
 - **Create**: explicit `dueDate` wins; otherwise a recurring task is first due `today + 1 period`, a one-off has no deadline.
 - **DONE on a recurring task**: `lastDoneAt = now`, `dueDate = today + 1 period` (or the explicit `dueDate`), and `status` **stays `SCHEDULED`** — the task is re-armed. The history row is still `TASK_DONE`, with `changes.dueDate` showing the move. We chose completion-based ("floating") scheduling over fixed anniversaries so a late execution doesn't produce a catch-up pile.
 - **DONE on a one-off**: `status = DONE`, `lastDoneAt = now`.
@@ -105,51 +114,64 @@ Date-only math lives in `asset-types/recurrence.shared.ts` (`todayUtc`, `toDateO
 - "Overdue" is **computed, never stored**: `status = SCHEDULED && dueDate < today` (`?overdue=true` on the list, `dueState()` in `labels.ts` on the client). Nothing runs on a schedule server-side; there are no reminders yet.
 
 ### Task assignment: to a person, scoped by four permissions
-`AssetTask.assigneeId` → `User`. `PATCH /api/asset-tasks/:id/assign { assigneeId | null }` writes a `TASK_ASSIGNED` history row whose `changes.assignee` holds **display names** (from/to) so the timeline renders without a user lookup that non-admins can't do. The permission ladder is `TASK_MANAGE → TASK_ASSIGN → TASK_READ_ALL → TASK_READ_OWN` (transitive — `expandPermissions` walks the graph), and the asset permissions imply it (`PHYSICAL_ASSET_MANAGE → TASK_MANAGE`, `PHYSICAL_ASSET_READ → TASK_READ_ALL`) so existing asset users lost nothing. Enforcement is split: the controller gates the *endpoint* (`TASK_READ_OWN` on list/transition/history), the service enforces the *row*: without `TASK_READ_ALL` the list is forced to `assigneeId = me`; without `TASK_ASSIGN` you can only transition or read the history of tasks assigned to you (403 otherwise). `GET /api/asset-tasks/assignees` (`TASK_ASSIGN`) is the non-admin user list for the assign dropdowns. A technician with only `TASK_READ_OWN` lands on `/tasks` (the index route redirects there when `PHYSICAL_ASSET_READ` is missing) and sees no asset links.
+
+`AssetTask.assigneeId` → `User`. `PATCH /api/asset-tasks/:id/assign { assigneeId | null }` writes a `TASK_ASSIGNED` history row whose `changes.assignee` holds **display names** (from/to) so the timeline renders without a user lookup that non-admins can't do. The permission ladder is `TASK_MANAGE → TASK_ASSIGN → TASK_READ_ALL → TASK_READ_OWN` (transitive — `expandPermissions` walks the graph), and the asset permissions imply it (`PHYSICAL_ASSET_MANAGE → TASK_MANAGE`, `PHYSICAL_ASSET_READ → TASK_READ_ALL`) so existing asset users lost nothing. Enforcement is split: the controller gates the _endpoint_ (`TASK_READ_OWN` on list/transition/history), the service enforces the _row_: without `TASK_READ_ALL` the list is forced to `assigneeId = me`; without `TASK_ASSIGN` you can only transition or read the history of tasks assigned to you (403 otherwise). `GET /api/asset-tasks/assignees` (`TASK_ASSIGN`) is the non-admin user list for the assign dropdowns. A technician with only `TASK_READ_OWN` lands on `/tasks` (the index route redirects there when `PHYSICAL_ASSET_READ` is missing) and sees no asset links.
 
 ### Files: one local-disk store, two consumers, blob storage later
+
 `FileStorageService` (`attachments/file-storage.service.ts`, exported by `AttachmentsModule`) is the only code that touches disk: `validate` (size ≤ `MAX_UPLOAD_MB`, default 20; MIME allow-list covering PDF, images incl. HEIC, audio/video containers that `MediaRecorder` and phones produce, Word, Excel, text, Outlook; the `;codecs=…` suffix is stripped before comparison), `save(file, subdir)` → `<subdir>/<uuid>.<ext>` under `UPLOADS_DIR` (default `./uploads`, relative to `apps/api`; git-ignored), `open`, `remove`, with an escape check on every resolved path and file names kept for display minus path segments and control chars. Both consumers follow the same choreography: **write bytes first**, then DB row(s) + history row in one transaction, and remove the orphan files if the transaction fails; deletion is row + history transactionally, then best-effort `rm`.
+
 - `AttachmentsService` → `AssetAttachment`, parameterized by an `AttachmentOwner` (`{ kind: 'physical' | 'software', id }`): files under `<assetId>/` or `software/<id>/`, audit row in `AssetHistory` or `SoftwareAssetHistory`. Two thin controllers (`assets/:id/attachments`, `software-assets/:id/attachments`) differ only in route and permission. The web `AssetAttachmentsCard` takes a `basePath` (`attachmentsPath(kind, id)`), so it's the same component on both forms.
 - `TaskNotesService` → `TaskNote` + `TaskNoteAttachment[]` under `tasks/<taskId>/`, optional `body` text + up to 10 `files` via `FilesInterceptor`; every file is validated before any is written so a bad third file can't leave two orphans.
-Uploads are `multipart/form-data` with memory storage (the service decides the path, not multer). Downloads stream through the API with a `Bearer` token — the SPA fetches a Blob and either triggers an anchor click (`downloadFile`), opens a tab (`openFile`) or feeds an `<img>/<audio>/<video>` through an object URL (`fetchObjectUrl` + `AuthMedia`), so there's no cookie or signed URL. Swapping to Azure Blob later means reimplementing `save/open/remove` in one class.
+  Uploads are `multipart/form-data` with memory storage (the service decides the path, not multer). Downloads stream through the API with a `Bearer` token — the SPA fetches a Blob and either triggers an anchor click (`downloadFile`), opens a tab (`openFile`) or feeds an `<img>/<audio>/<video>` through an object URL (`fetchObjectUrl` + `AuthMedia`), so there's no cookie or signed URL. Swapping to Azure Blob later means reimplementing `save/open/remove` in one class.
 
 ### Task execution notes: text, photos, voice memos
+
 A technician on site logs what they saw or did against the task, independently of the status transitions (several notes, then "Effectuée"). `TaskNotesPanel` is mounted in two places: the task card on the asset form and the calendar day panel of the Tâches page (it opens by default there when the task already has notes). The composer has a textarea, a **📷 Photo** button (`<input type=file accept="image/*" capture="environment">`, so phones open the camera), a **🎙 Mémo vocal** button (browser `MediaRecorder`, picks the first supported container among webm/opus → webm → mp4 → ogg, shows a live timer, produces a `memo-<timestamp>.<ext>` File) and a generic file picker; pending files are previewed and removable before one multipart POST. Rights mirror the task's: `TASK_ASSIGN` or the assignee may add, `TASK_READ_ALL` or the assignee may read, the author or `TASK_MANAGE` may delete. Every task read carries `_count.notes` for the toggle label. Known limits: no in-browser HEIC preview (Safari photos still download fine), no transcription of memos, and the audio container differs per browser (webm from Chrome/Firefox, m4a from Safari) — all play back natively in modern browsers.
 
 ### Software assets: second resource family, same patterns
+
 `software/` is a deliberate copy of the PhysicalAsset conventions rather than a generic "asset" abstraction: own table, own history table, own `DIFF_FIELDS` whitelist (mirror in `SOFTWARE_FIELD_LABEL`, web), own CSV, own `SOFTWARE_ASSET_READ` / `_MANAGE` pair (MANAGE implies READ). Differences that are intentional:
+
 - **Category and licence type are Prisma enums**, not admin-managed tables like `AssetType`. The list is short and stable; adding one is an `ALTER TYPE … ADD VALUE` migration plus the label maps in `labels.ts` and `software/software-labels.ts`.
 - **Seats are capped in the service**: `addInstallation` returns 409 when `_count.installations >= seats`, on a duplicate `(software, device)` pair, and on the same person twice without a device. Over-allocation can still exist (seats lowered after the fact) and is flagged in the UI (`formatSeats().over`), never silently fixed.
-- **Renewal term vs billing**: `renewalInterval/Unit` is how long the contract runs (1 year, 3 years); `billingPeriod` is how it is invoiced. `POST /software-assets/:id/renew` advances `expiryDate` by one term — from the current expiry when it is still ahead, from today when it is already past (a late renewal restarts the clock instead of leaving a term-long "expired" gap) — and writes a `RENEWED` history row with the date diff. It refuses (400) without a term: edit the date directly. `autoRenew` only changes how the date is *presented*: `ExpiryBadge` shows a neutral « Renouv. auto » instead of the orange/red warning, and the dashboard's "Licences à renouveler" tile counts `manualExpiring` (auto-renewing ones still appear in the list because someone still pays). **Auto-renewing licences are rolled forward by a job**: `RenewalScheduler` (`@nestjs/schedule`, `ScheduleModule.forRoot()` in `AppModule`) calls `SoftwareService.rollAutoRenewals()` at 03:10 America/Toronto and once at application bootstrap (so a server that was down over an expiry catches up). It only touches active licences with `autoRenew`, a term and `expiryDate < today`, advances until the date is in the future, and writes a `RENEWED` history row with `actorId = null` ("Système") and `changes.trigger = "Renouvellement automatique"`. Idempotent. Manual licences keep « Marquer renouvelée ».
+- **Renewal term vs billing**: `renewalInterval/Unit` is how long the contract runs (1 year, 3 years); `billingPeriod` is how it is invoiced. `POST /software-assets/:id/renew` advances `expiryDate` by one term — from the current expiry when it is still ahead, from today when it is already past (a late renewal restarts the clock instead of leaving a term-long "expired" gap) — and writes a `RENEWED` history row with the date diff. It refuses (400) without a term: edit the date directly. `autoRenew` only changes how the date is _presented_: `ExpiryBadge` shows a neutral « Renouv. auto » instead of the orange/red warning, and the dashboard's "Licences à renouveler" tile counts `manualExpiring` (auto-renewing ones still appear in the list because someone still pays). **Auto-renewing licences are rolled forward by a job**: `RenewalScheduler` (`@nestjs/schedule`, `ScheduleModule.forRoot()` in `AppModule`) calls `SoftwareService.rollAutoRenewals()` at 03:10 America/Toronto and once at application bootstrap (so a server that was down over an expiry catches up). It only touches active licences with `autoRenew`, a term and `expiryDate < today`, advances until the date is in the future, and writes a `RENEWED` history row with `actorId = null` ("Système") and `changes.trigger = "Renouvellement automatique"`. Idempotent. Manual licences keep « Marquer renouvelée ».
 - **Costs**: dashboard annual cost and the CSV « Coût des attributions » column include seat prices; the form header shows « Coût total = licence + postes » when seats carry prices. Seat edits (`PATCH …/installations/:id`) are audited as `UPDATED` on the licence with `seat.<field>` diff keys (labelled in `SOFTWARE_FIELD_LABEL`).
 - **Expiry is computed, not stored**: `?expired=true` / `?expiringWithinDays=N` on the list, `expiryState()` on the client (30-day "bientôt" threshold vs 7 days for tasks).
 - **Validation**: `expiryDate` can't precede `purchaseDate`; an owner type without its value is a French 400.
-- **Reverse lookup** `GET /api/assets/:assetId/software` (PHYSICAL_ASSET_READ) feeds the read-only "Logiciels" tab on the physical asset; installations are *managed* from the software side only.
+- **Reverse lookup** `GET /api/assets/:assetId/software` (PHYSICAL_ASSET_READ) feeds the read-only "Logiciels" tab on the physical asset; installations are _managed_ from the software side only.
 - The licence key is shown as a password field with an "Afficher" toggle on edit, but it is plain text in the API and the CSV — anyone with `SOFTWARE_ASSET_READ` can see it. Encrypting at rest is a later decision.
 
 ### Dashboard: one endpoint, permission-shaped payload, hand-rolled charts
+
 `GET /api/dashboard?months=12` returns `{ physical, software, tasks }`, each section `null` unless the caller holds the matching read permission, and the task section scoped to `assigneeId = me` without `TASK_READ_ALL` — the dashboard can never show more than the list pages. Everything is computed on request (counts, sums, groupBy; the month bucketing uses `$queryRaw` with `date_trunc`, which is exactly the "Prisma for queries, raw SQL for analytics" boundary the ORM choice anticipated). No caching: the inventory is plant-sized and the payload is a handful of queries; add a short TTL cache if it ever shows in `/api/dashboard` latency.
 
 Charts are **plain HTML/SVG in `components/Charts.tsx`**, no charting library, following the dataviz method: one hue for magnitude (bars all the same colour), status hues only for state (overdue, over-allocation, expiry), marks ≤ 24 px with a 4 px rounded data-end, a hover tooltip on every mark, values in text colour never in the series colour, direct labels only on the extreme and the last point, and `aria-label`s on every mark so values stay reachable by keyboard and screen reader. The method also calls for a table view behind a toggle on every card; it was built and then removed at the owner's request (Dec 2026) — `DataTable` is still in `Charts.tsx` and `ChartCard` would just need its `table` prop back. The data accent is the brand magenta `--viz-accent: #8b14a4` — the main purple `#6b0f8b` is too dark for the chart lightness band, and `#8b14a4` was validated against the status red with the skill's palette validator (CVD ΔE 21, normal 21.7, ≥ 3:1 on white). There is no dark mode, so no dark palette was selected. KPI tiles and bars deep-link into the list pages (`/software?category=…`, `/software?expiry=expired|30|90`; the asset list also accepts `typeId`, `ownerType`, `sector`); the list pages read those params once on mount to seed their filters. The by-type, by-sector, seat-utilization and new-assets-per-month cards were built then removed at the owner's request (Dec 2026) — the data is still in the payload (`byType`, `bySector`, `seats`) and the `BarList`/`Meter` primitives remain, so they're a few lines to bring back. There is no filter row: the one time-based card (new assets per month) was removed with the others, so the page always requests `months=12` and the `createdPerMonth` series simply goes unused client-side; `ColumnChart` stays in `Charts.tsx` for when a trend comes back.
 
 ### CSV export: server-side, Excel fr-CA flavoured
+
 `GET /api/assets/export.csv` (and `GET /api/software-assets/export.csv`) takes the same filters as the list (pagination ignored) and returns **UTF-8 with BOM, `;` delimiter, decimal comma, ISO dates, CRLF** — what Excel on a Quebec locale opens correctly by double-click. Custom fields become one column per field def (`<Type> — <Label>`) for the types present in the export. Sector and owner-type labels are duplicated in `assets/csv-labels.ts` — **keep in sync with `labels.ts`** when a sector changes. The route is declared before `GET :id` because `ParseUUIDPipe` would otherwise 400 on `export.csv`.
 
 ### Auth: Microsoft SSO, single tenant, SPA + access token to our API
+
 The SPA acquires an access token for our custom API scope (`api://<client-id>/access_as_user`) via `@azure/msal-browser`, then calls `/api/auth/me`. The backend validates the JWT against Azure's JWKS (issuer + audience + signature), extracts `oid`/`email`/`name`, and runs `UsersService.findOrAdmit()`. **Unknown emails are blocked** at login with a 403 "Accès non autorisé" page — admins must add a User row by email first. **First admin** is bootstrapped from `BOOTSTRAP_ADMIN_EMAILS` (comma-separated env allowlist); the first matching login becomes admin even if no row exists. After that, admins promote each other from `/admin/users`.
 
 We use **redirect flow** (`loginRedirect` + `handleRedirectPromise` in `main.tsx`), not popup. Popup flow was tried first and we hit the standard Microsoft+Chrome trap: `login.microsoftonline.com` serves `Cross-Origin-Opener-Policy: same-origin`, which severs `window.opener` when the popup transits Microsoft. The popup comes back to our origin orphaned, can't talk to the parent, our React app remounts inside the popup, the parent's polling times out, and the popup is stuck on `/#code=…`. Redirect flow avoids all of this. The one-page-reload UX cost is acceptable for an internal SSO app.
 
 ### RBAC: flat `Permission` enum + array column on User
+
 `User.permissions Permission[]` (Postgres native array). The `Permission` enum lives in Prisma and is mirrored as a string union in `apps/web/src/auth/permissions.ts`. Current values: `PHYSICAL_ASSET_READ`, `PHYSICAL_ASSET_MANAGE`, `ASSET_TYPE_MANAGE`, `TASK_READ_OWN`, `TASK_READ_ALL`, `TASK_ASSIGN`, `TASK_MANAGE`, `SOFTWARE_ASSET_READ`, `SOFTWARE_ASSET_MANAGE`. **Adding a new resource family = one tiny additive migration** plus updating the mirror + `PERMISSION_CATALOGUE`. The `hasPermission()` helper centralizes implication rules (transitive, see the `IMPLIES` map on both sides) and the "admin = all" shortcut. We deliberately kept the catalogue flat rather than `{ resource, level }` rows because (a) task-style perms (`ASSIGN`, `READ_OWN` vs `READ_ALL`) don't fit a clean Read/Manage ladder, and (b) `Permission[]` is fully typed end-to-end with no join.
 
-Teams and users are **admin-only** (`AdminGuard`), not permission-gated — they're tenant configuration. Asset types are gated by `ASSET_TYPE_MANAGE` for writes, but *reading* types, field defs and templates only needs `PHYSICAL_ASSET_READ` because the asset form, filters and history panel need them. Listing teams needs any authenticated user (dropdowns). Row-level rules that a flat permission can't express (own tasks) live in the service, not the guard.
+Teams and users are **admin-only** (`AdminGuard`), not permission-gated — they're tenant configuration. Asset types are gated by `ASSET_TYPE_MANAGE` for writes, but _reading_ types, field defs and templates only needs `PHYSICAL_ASSET_READ` because the asset form, filters and history panel need them. Listing teams needs any authenticated user (dropdowns). Row-level rules that a flat permission can't express (own tasks) live in the service, not the guard.
 
 ### UI language: French (Quebec)
+
 All user-facing strings in French, including backend error messages (they're shown verbatim in the UI) and `<html lang="fr-CA">` so screen readers and spell-checkers pick the right language. Translation source lives in `apps/web/src/lib/labels.ts` (`OWNER_TYPE_LABEL`, `SECTOR_LABEL`, `ASSET_FIELD_KIND_LABEL`, `ASSET_HISTORY_ACTION_LABEL`, `ASSET_TASK_STATUS_LABEL`, `RECURRENCE_UNIT_*`, `DUE_STATE_LABEL`, `ASSET_FIELD_LABEL`, `PERMISSION_CATALOGUE`) plus French-CA formatters (`formatPrice`, `formatDate`, `formatDateTime`, `formatRecurrence`, `formatBytes`, `formatAssetValue`, `assigneeLabel`). Asset type labels come from the DB (`typeOptions(types)`), not from a static map. The CSV export duplicates the sector/owner labels server-side in `assets/csv-labels.ts`.
 
 ### Brand palette: Abritek royal purple (NOT navy/blue)
+
 Defined in `apps/web/src/styles/tokens.css`. Two-tone:
+
 - `--color-primary: #6B0F8B` (royal purple — buttons, badges, links, focus rings)
 - `--color-header-bg: #1A0824` (near-black eggplant — only for `.app-header`)
 - `--color-accent: #8B14A4` (bright magenta-purple — header stripe + admin badge)
@@ -159,6 +181,7 @@ When adding new surfaces, preserve the dark-nav + bright-accent + royal-purple-C
 ## Conventions
 
 ### Backend
+
 - Controllers stay thin; all business logic in services.
 - DTOs use `class-validator`. `ValidationPipe` is global with `{ transform: true, whitelist: true, forbidNonWhitelisted: true }`.
 - IDs are UUID v4 (`@default(uuid())`); route params use `ParseUUIDPipe`.
@@ -170,6 +193,7 @@ When adding new surfaces, preserve the dark-nav + bright-accent + royal-purple-C
 - Any mutation that must be audited wraps the write **and** the `AssetHistory` insert in one `prisma.$transaction`.
 
 ### Frontend
+
 - **Build typed enum dropdowns with the local `<Combobox<T>>`** — searchable, keyboard-navigable, HTML5-required-compatible. Don't reach for `react-select` or similar libraries.
 - **Build date inputs with `<DateInput>`** — wraps `input[type=date]` and calls `showPicker()` on full-input click (not just the calendar icon).
 - Reusable enum option arrays live in `lib/labels.ts` (`OWNER_TYPE_OPTIONS`, `SECTOR_OPTIONS`, `FIELD_KIND_OPTIONS`, `RECURRENCE_UNIT_OPTIONS`, `PERMISSION_CATALOGUE`) — shared across pages. Asset type options are built at runtime from `GET /api/asset-types` via `typeOptions()`.
@@ -187,6 +211,7 @@ When adding new surfaces, preserve the dark-nav + bright-accent + royal-purple-C
 - No CSS-in-JS, no Tailwind. Plain CSS files imported once via `index.css`.
 
 ### Adding a new permission
+
 1. Add the value to the Prisma `Permission` enum + run `db:migrate` (additive, fast).
 2. Add the value to `PERMISSIONS` in `apps/web/src/auth/permissions.ts`.
 3. Add an implication entry in the `IMPLIES` map on **both** sides if it implies anything (e.g. `MANAGE` → `[READ]`).
@@ -194,13 +219,16 @@ When adding new surfaces, preserve the dark-nav + bright-accent + royal-purple-C
 5. Gate the relevant endpoints with `@RequirePermission(Permission.X)` and the UI with `useAuth().hasPermission('X')`.
 
 ### Adding a new asset type or custom field
+
 No code change: an `ASSET_TYPE_MANAGE` user does it from `/admin/asset-types`. Only add a **built-in** column to `PhysicalAsset` when the field applies to every type and needs indexing/filtering; then update `DIFF_FIELDS`, `ASSET_FIELD_LABEL`, the DTOs, the form **and the CSV header/row in `exportCsv`**.
 
 ### Adding a software category or licence type
+
 1. `ALTER TYPE "SoftwareCategory" ADD VALUE '…'` (or `LicenseType`) in a migration + the Prisma enum.
 2. Add the value to `SOFTWARE_CATEGORIES` / `LICENSE_TYPES` in `types.ts` and the label in **both** `labels.ts` (web) and `software/software-labels.ts` (CSV).
 
 ### Adding a history action
+
 1. Add the value to `AssetHistoryAction` in Prisma + migration (`ALTER TYPE … ADD VALUE`).
 2. Add it to `ASSET_HISTORY_ACTIONS` (`types.ts`) and `ASSET_HISTORY_ACTION_LABEL` (`labels.ts`).
 3. Add a `.timeline__action--<lowercase>` colour in `components.css`.
@@ -212,7 +240,7 @@ Go to https://entra.microsoft.com → **Identity** → **Applications** → **Ap
 
 - Name: `Toast`. Single tenant. SPA redirect URI: `http://localhost:5173` (add prod URL too).
 - Copy **Application (client) ID** → `AZURE_CLIENT_ID` / `VITE_AZURE_CLIENT_ID` and **Directory (tenant) ID** → `AZURE_TENANT_ID` / `VITE_AZURE_TENANT_ID`.
-- **Expose an API** tab → set Application ID URI to `api://<client-id>` → add scope `access_as_user` (admins and users can consent). Note: this URI is used by MSAL for the *scope string* (`api://<client-id>/access_as_user`), but the v2 access token's `aud` claim is the **bare client-ID GUID**, which is what `AZURE_API_AUDIENCE` must be set to.
+- **Expose an API** tab → set Application ID URI to `api://<client-id>` → add scope `access_as_user` (admins and users can consent). Note: this URI is used by MSAL for the _scope string_ (`api://<client-id>/access_as_user`), but the v2 access token's `aud` claim is the **bare client-ID GUID**, which is what `AZURE_API_AUDIENCE` must be set to.
 - **API permissions** tab → `Microsoft Graph` → `User.Read` (delegated) → Grant admin consent.
 - **Manifest** tab → set `"accessTokenAcceptedVersion": 2` (forces v2.0 JWTs that the backend strategy validates against `https://login.microsoftonline.com/<tenant>/v2.0`).
 - Set `BOOTSTRAP_ADMIN_EMAILS` in `apps/api/.env` to your email so you can log in the first time and start admitting other users from `/admin/users`.
@@ -220,43 +248,56 @@ Go to https://entra.microsoft.com → **Identity** → **Applications** → **Ap
 ## Gotchas
 
 ### Don't combine `deleteOutDir: true` with `incremental: true`
+
 This was a real bug we hit. `nest-cli.json`'s `deleteOutDir` wipes `dist/`; tsc's `.tsbuildinfo` then reports "up to date" and skips emission, leaving `dist/main.js` missing and the API failing to start with `MODULE_NOT_FOUND`. `nest-cli.json` is intentionally minimal now — do not re-enable `deleteOutDir` without also moving `tsBuildInfoFile` into `dist/` or disabling `incremental` in `tsconfig.json`.
 
 ### `showPicker()` throws on disabled/readonly inputs
+
 `DateInput` guards `el.disabled || el.readOnly` and try/catches `SecurityError`. If you reuse the pattern, do the same.
 
 ### React 19 + react-router-dom 7
+
 Use `createBrowserRouter` + `<RouterProvider>` (not the legacy `<BrowserRouter>` JSX). All routes live in `apps/web/src/App.tsx`.
 
 ### MSAL v5 dropped some config options
+
 `@azure/msal-browser` v5 removed `navigateToLoginRequestUrl` and `storeAuthStateInCookie` from `Configuration` — the TS build will fail if you copy old samples. Also: v5 requires React `^19.2.1` peer (`@azure/msal-react` v4 and below cap at React 18). Always pin the v5 lines together.
 
 ### MSAL must be `await instance.initialize()`-ed before render
+
 We call `msalInstance.initialize()` in `apps/web/src/main.tsx` before `createRoot().render()`. If you swap to lazy initialization, `acquireTokenSilent` and account lookups will throw "MSAL not initialized" intermittently.
 
 ### We use redirect flow, not popup — don't switch back without reading this
+
 `loginPopup` looks tempting (no full-page navigation) but is fragile in our setup:
+
 - `login.microsoftonline.com` serves `Cross-Origin-Opener-Policy: same-origin`, which severs `window.opener` after the popup transits Microsoft. The returning popup is orphaned — it can't postMessage the parent, and our React app remounts inside the orphan trying to do its own MSAL work.
 - Symptoms we saw: `block_nested_popups` in the parent, then once that was fixed, the popup just sat forever on `/#code=…`.
 
 Redirect flow (`loginRedirect`, `handleRedirectPromise` in `main.tsx`, `acquireTokenRedirect` as the interactive fallback) sidesteps the whole problem at the cost of a single page reload during sign-in.
 
 ### `loginRedirect` / `logoutRedirect` never resolve on success
-The page unloads before they resolve; they only ever *reject*. A `timed_out` error (sub-error `failed_to_redirect`) means the browser was still on our page 30 s after MSAL called `window.location.assign()` on the `/authorize` URL — the navigation itself was blocked (network, proxy, browser extension), not an Azure-side problem. `AuthProvider` maps it to a French message, `AuthGate` offers "Réessayer", and `logoutRedirect` is wrapped so the same timeout can't surface as an unhandled rejection. MSAL verbose logging (with PII, so the built `/authorize` URL is visible) is enabled in dev only — look for "Navigate to:" in the console to tell a blocked navigation from a config problem.
+
+The page unloads before they resolve; they only ever _reject_. A `timed_out` error (sub-error `failed_to_redirect`) means the browser was still on our page 30 s after MSAL called `window.location.assign()` on the `/authorize` URL — the navigation itself was blocked (network, proxy, browser extension), not an Azure-side problem. `AuthProvider` maps it to a French message, `AuthGate` offers "Réessayer", and `logoutRedirect` is wrapped so the same timeout can't surface as an unhandled rejection. MSAL verbose logging (with PII, so the built `/authorize` URL is visible) is enabled in dev only — look for "Navigate to:" in the console to tell a blocked navigation from a config problem.
 
 ### Email is the stable admin handle, `azureOid` is set on first login
+
 `User.email` is unique and immutable. `azureOid` is nullable and populated when the user first logs in (the row may exist as a pure allowlist before that). Don't try to update `email` from the JWT — it would collide with other rows and break the "admit by email then user logs in" flow.
 
 ### Asset type `key` is referenced by legacy history rows
+
 Pre-refactor `AssetHistory.changes` rows store the type as its enum string (`"MONITOR"`) under the field name `type`. The frontend resolves it via `typeByKey`. Don't rename a type's `key` — only its `label` is meant to change.
 
 ### `FileInterceptor` / `FilesInterceptor` + global `ValidationPipe`
+
 Multer runs before the pipes and puts text fields on `req.body`, so a multipart handler with text fields **must** declare a DTO (`CreateTaskNoteDto` has `body?`) or `forbidNonWhitelisted` rejects the request; the attachment upload has no text fields and no DTO. Multer's own `limits.fileSize` (50 MB) is a hard ceiling; the user-facing limit is `MAX_UPLOAD_MB` checked in `FileStorageService` so the error message is French. `MediaRecorder` blobs arrive as `audio/webm;codecs=opus` — the storage service strips the parameters before the allow-list check.
 
 ### `<img>`/`<audio>` can't send a Bearer token
+
 Media tags ignore `fetch` headers, so `AuthMedia` resolves every preview with `fetchObjectUrl` and revokes the object URL on unmount. Don't point a `src` straight at `/api/...`; it will 401.
 
 ### Prisma with sparse schemas
+
 `prisma generate` works fine even with very few models, ignore the "no models" style warnings if you see them.
 
 ## Commands
@@ -388,6 +429,6 @@ DELETE /api/asset-tasks/:id/notes/:noteId                    → author, or TASK
 - **Files in Azure Blob Storage** — currently local disk; reimplement `FileStorageService.save/open/remove`
 - **Voice memo transcription** — memos are stored as audio only; Azure Speech or Whisper could add a searchable transcript to `TaskNote.body`
 - **Tests + CI** — service logic is only covered by ad-hoc smoke scripts run during development
-- **Software follow-ups** — licence renewal *reminders* for manual renewals (the auto-renew job exists; notifications don't), turning `assigneeName` into an Employee FK once that model exists, encrypting `licenseKey` at rest (licence- and seat-level), maintenance tasks on software (patch cycles) — tasks are physical-asset-only today
+- **Software follow-ups** — licence renewal _reminders_ for manual renewals (the auto-renew job exists; notifications don't), turning `assigneeName` into an Employee FK once that model exists, encrypting `licenseKey` at rest (licence- and seat-level), maintenance tasks on software (patch cycles) — tasks are physical-asset-only today
 - **Scheduler** — `@nestjs/schedule` runs in-process; with more than one API instance the nightly job would run on each (harmless here because it's idempotent, but add a lock or a single worker if jobs with side effects beyond the DB appear)
 - Dashboard follow-ups — trend lines beyond asset creation (tasks completed per month, cost over time), per-sector drill-down page, short-TTL cache if the aggregate endpoint gets slow, dark-mode palette if the app ever gets a dark theme

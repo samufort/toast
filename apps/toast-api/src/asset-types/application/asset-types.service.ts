@@ -4,16 +4,20 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  AssetType,
-  AssetTypeFieldDef,
-  AssetTypeTaskTemplate,
-  Prisma,
-} from '@prisma/client';
+import { AssetType, AssetTypeFieldDef, AssetTypeTaskTemplate, Prisma } from '@prisma/client';
+
+import type {
+  AssetTypePayload,
+  AssetTypeUpdatePayload,
+  FieldDefPayload,
+  FieldDefUpdatePayload,
+  TaskTemplatePayload,
+  TaskTemplateUpdatePayload,
+} from '@abritek/toast-shared';
+
+import { normalizeRecurrence } from '../../shared/domain/recurrence';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
 import { assertValidKey, normalizeOptions, slugifyKey } from '../domain/field-defs';
-import { normalizeRecurrence } from '../../shared/domain/recurrence';
-import type { AssetTypePayload, AssetTypeUpdatePayload, FieldDefPayload, FieldDefUpdatePayload, TaskTemplatePayload, TaskTemplateUpdatePayload } from '@abritek/toast-shared';
 
 @Injectable()
 export class AssetTypesService {
@@ -154,30 +158,21 @@ export class AssetTypesService {
     }
   }
 
-  async updateTemplate(
-    id: string,
-    dto: TaskTemplateUpdatePayload,
-  ): Promise<AssetTypeTaskTemplate> {
+  async updateTemplate(id: string, dto: TaskTemplateUpdatePayload): Promise<AssetTypeTaskTemplate> {
     const existing = await this.getTemplate(id);
     if (dto.teamId) await this.assertTeamExists(dto.teamId);
     // Merge so we re-validate the (interval, unit) pair holistically.
     const interval =
-      dto.recurrenceInterval === undefined
-        ? existing.recurrenceInterval
-        : dto.recurrenceInterval;
-    const unit =
-      dto.recurrenceUnit === undefined ? existing.recurrenceUnit : dto.recurrenceUnit;
+      dto.recurrenceInterval === undefined ? existing.recurrenceInterval : dto.recurrenceInterval;
+    const unit = dto.recurrenceUnit === undefined ? existing.recurrenceUnit : dto.recurrenceUnit;
     const rec = normalizeRecurrence(interval, unit);
     try {
       return await this.prisma.assetTypeTaskTemplate.update({
         where: { id },
         data: {
           name: dto.name?.trim() ?? undefined,
-          description:
-            dto.description === undefined
-              ? undefined
-              : dto.description?.trim() || null,
-          teamId: dto.teamId === undefined ? undefined : dto.teamId ?? null,
+          description: dto.description === undefined ? undefined : dto.description?.trim() || null,
+          teamId: dto.teamId === undefined ? undefined : (dto.teamId ?? null),
           recurrenceInterval: rec.interval,
           recurrenceUnit: rec.unit,
           order: dto.order ?? undefined,
@@ -211,10 +206,7 @@ export class AssetTypesService {
   }
 
   private translateTemplateError(e: unknown, name: string): never {
-    if (
-      e instanceof Prisma.PrismaClientKnownRequestError &&
-      e.code === 'P2002'
-    ) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
       throw new ConflictException(
         `Un modèle de tâche nommé « ${name} » existe déjà pour ce type d’actif.`,
       );
@@ -257,10 +249,7 @@ export class AssetTypesService {
   }
 
   private translateFieldError(e: unknown, key: string): never {
-    if (
-      e instanceof Prisma.PrismaClientKnownRequestError &&
-      e.code === 'P2002'
-    ) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
       throw new ConflictException(
         `Une définition avec la clé « ${key} » existe déjà pour ce type d’actif.`,
       );

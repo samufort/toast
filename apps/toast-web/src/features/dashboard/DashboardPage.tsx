@@ -1,25 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getDashboard } from '@/shared/api/api';
-import {
-  SOFTWARE_CATEGORY_LABEL,
-  formatPrice,
-} from '@/shared/labels';
-import {
-  BarList,
-  ChartCard,
-  StackedBarList,
-  StatTile,
-} from '@/shared/ui/Charts';
-import { ExpiryBadge } from '@/features/software';
-import { useAuth } from '@/features/auth';
-import { useAssetTypes } from '@/features/asset-types';
-import { usePageTitle } from '@/shared/hooks';
+
 import type { Dashboard } from '@abritek/toast-shared';
+
+import { useAssetTypes } from '@/features/asset-types';
+import { useAuth } from '@/features/auth';
+import { ExpiryBadge } from '@/features/software';
+import { getDashboard } from '@/shared/api/api';
+import { usePageTitle } from '@/shared/hooks';
+import { formatPrice, SOFTWARE_CATEGORY_LABEL } from '@/shared/labels';
+import { BarList, ChartCard, StackedBarList, StatTile } from '@/shared/ui/Charts';
 
 function compactPrice(cents: number): string {
   const v = cents / 100;
-  if (v >= 1_000_000) return `${(v / 1_000_000).toLocaleString('fr-CA', { maximumFractionDigits: 1 })} M$`;
+  if (v >= 1_000_000)
+    return `${(v / 1_000_000).toLocaleString('fr-CA', { maximumFractionDigits: 1 })} M$`;
   if (v >= 10_000) return `${Math.round(v / 1000).toLocaleString('fr-CA')} k$`;
   return formatPrice(cents);
 }
@@ -101,14 +96,26 @@ export function DashboardPage() {
                 <StatTile
                   label="Actifs physiques en service"
                   value={p.active.toLocaleString('fr-CA')}
-                  hint={p.addedLast30 > 0 ? `+${p.addedLast30} ces 30 derniers jours` : `${p.inactive} inactif${p.inactive > 1 ? 's' : ''}`}
+                  hint={
+                    p.addedLast30 > 0
+                      ? `+${p.addedLast30} ces 30 derniers jours`
+                      : `${p.inactive} inactif${p.inactive > 1 ? 's' : ''}`
+                  }
                   onClick={() => navigate('/assets')}
                 />
-                <StatTile label="Valeur du parc" value={compactPrice(p.totalValueCents)} hint="Prix d’achat des actifs en service" />
+                <StatTile
+                  label="Valeur du parc"
+                  value={compactPrice(p.totalValueCents)}
+                  hint="Prix d’achat des actifs en service"
+                />
                 <StatTile
                   label="Garanties à surveiller"
                   value={String(p.warrantiesExpiring.length)}
-                  hint={p.expiredWarranties > 0 ? `${p.expiredWarranties} déjà échue${p.expiredWarranties > 1 ? 's' : ''}` : 'Échéance dans 90 jours'}
+                  hint={
+                    p.expiredWarranties > 0
+                      ? `${p.expiredWarranties} déjà échue${p.expiredWarranties > 1 ? 's' : ''}`
+                      : 'Échéance dans 90 jours'
+                  }
                   tone={p.warrantiesExpiring.length > 0 ? 'warning' : 'neutral'}
                 />
               </>
@@ -118,11 +125,19 @@ export function DashboardPage() {
                 <StatTile
                   label="Licences actives"
                   value={String(s.active)}
-                  hint={s.totalSeats > 0 ? `${s.usedSeats} / ${s.totalSeats} postes utilisés` : undefined}
+                  hint={
+                    s.totalSeats > 0
+                      ? `${s.usedSeats} / ${s.totalSeats} postes utilisés`
+                      : undefined
+                  }
                   tone={s.overAllocated > 0 ? 'danger' : 'neutral'}
                   onClick={() => navigate('/software')}
                 />
-                <StatTile label="Coût logiciel annuel" value={compactPrice(s.annualCostCents)} hint="Abonnements mensuels ×12 + annuels" />
+                <StatTile
+                  label="Coût logiciel annuel"
+                  value={compactPrice(s.annualCostCents)}
+                  hint="Abonnements mensuels ×12 + annuels"
+                />
                 <StatTile
                   label="Licences à renouveler"
                   value={String(s.manualExpiring)}
@@ -133,7 +148,9 @@ export function DashboardPage() {
                         ? `+ ${s.expiring.length - s.manualExpiring} en renouvellement auto`
                         : 'Dans les 90 jours, hors renouvellement auto'
                   }
-                  tone={s.expiredCount > 0 ? 'danger' : s.manualExpiring > 0 ? 'warning' : 'neutral'}
+                  tone={
+                    s.expiredCount > 0 ? 'danger' : s.manualExpiring > 0 ? 'warning' : 'neutral'
+                  }
                   onClick={() => navigate('/software?expiry=90')}
                 />
               </>
@@ -143,7 +160,13 @@ export function DashboardPage() {
                 <StatTile
                   label={t.scope === 'mine' ? 'Mes tâches en retard' : 'Tâches en retard'}
                   value={String(t.overdue)}
-                  hint={t.mine && t.mine.overdue > 0 ? `dont ${t.mine.overdue} à moi` : t.scope === 'mine' ? 'Assignées à moi' : undefined}
+                  hint={
+                    t.mine && t.mine.overdue > 0
+                      ? `dont ${t.mine.overdue} à moi`
+                      : t.scope === 'mine'
+                        ? 'Assignées à moi'
+                        : undefined
+                  }
                   tone={t.overdue > 0 ? 'danger' : 'success'}
                   onClick={() => navigate('/tasks')}
                 />
@@ -157,7 +180,11 @@ export function DashboardPage() {
                 <StatTile
                   label="Effectuées (30 jours)"
                   value={String(t.doneLast30)}
-                  hint={t.unassigned !== null && t.unassigned > 0 ? `${t.unassigned} planifiée${t.unassigned > 1 ? 's' : ''} sans assigné` : undefined}
+                  hint={
+                    t.unassigned !== null && t.unassigned > 0
+                      ? `${t.unassigned} planifiée${t.unassigned > 1 ? 's' : ''} sans assigné`
+                      : undefined
+                  }
                   tone="success"
                 />
               </>
@@ -171,10 +198,19 @@ export function DashboardPage() {
             {t && t.byTeam.length > 0 && (
               <ChartCard
                 title="Tâches planifiées par équipe"
-                subtitle={t.scope === 'mine' ? 'Vos tâches seulement' : 'En retard vs à venir, sur les actifs en service'}
+                subtitle={
+                  t.scope === 'mine'
+                    ? 'Vos tâches seulement'
+                    : 'En retard vs à venir, sur les actifs en service'
+                }
                 chart={
                   <StackedBarList
-                    data={t.byTeam.map((r) => ({ key: r.teamId ?? 'none', label: r.name, a: r.overdue, b: r.upcoming }))}
+                    data={t.byTeam.map((r) => ({
+                      key: r.teamId ?? 'none',
+                      label: r.name,
+                      a: r.overdue,
+                      b: r.upcoming,
+                    }))}
                     seriesA="En retard"
                     seriesB="À venir"
                   />
@@ -186,9 +222,6 @@ export function DashboardPage() {
                 }
               />
             )}
-
-
-
 
             {p && (
               <ChartCard
@@ -210,7 +243,9 @@ export function DashboardPage() {
                           <tr key={a.id} onClick={() => navigate(`/assets/${a.id}/edit`)}>
                             <td>
                               <span className="table__id">{a.identifier}</span>
-                              <div className="muted table__sub">{a.label ?? `${a.brand} ${a.model}`}</div>
+                              <div className="muted table__sub">
+                                {a.label ?? `${a.brand} ${a.model}`}
+                              </div>
                             </td>
                             <td>{typeById.get(a.typeId)?.label ?? '—'}</td>
                             <td>
@@ -261,11 +296,14 @@ export function DashboardPage() {
               />
             )}
 
-
             {s && s.byCategory.length > 0 && (
               <ChartCard
                 title="Coût logiciel annuel par catégorie"
-                subtitle={s.oneTimeCents > 0 ? `Hors ${compactPrice(s.oneTimeCents)} de licences perpétuelles` : 'Abonnements seulement'}
+                subtitle={
+                  s.oneTimeCents > 0
+                    ? `Hors ${compactPrice(s.oneTimeCents)} de licences perpétuelles`
+                    : 'Abonnements seulement'
+                }
                 empty={s.byCategory.every((c) => c.annualCostCents === 0)}
                 chart={
                   <BarList

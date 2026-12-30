@@ -6,13 +6,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AssetHistoryAction, Prisma } from '@prisma/client';
+
+import { hasPermission, type AuthUser, type TaskNotePayload } from '@abritek/toast-shared';
+
+import { FileStorage, type StoredFile, type UploadedFile } from '../../attachments';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
-import {
-  FileStorage,
-  type StoredFile,
-  type UploadedFile,
-} from '../../attachments';
-import { type AuthUser, type TaskNotePayload, hasPermission } from '@abritek/toast-shared';
 
 const NOTE_INCLUDE = {
   author: { select: { id: true, email: true, displayName: true } },
@@ -116,7 +114,9 @@ export class TaskNotesService {
     });
     if (!note) throw new NotFoundException(`Note ${noteId} introuvable.`);
     if (note.authorId !== actor.id && !hasPermission(actor, 'TASK_MANAGE')) {
-      throw new ForbiddenException('Seul l’auteur de la note (ou un gestionnaire) peut la retirer.');
+      throw new ForbiddenException(
+        'Seul l’auteur de la note (ou un gestionnaire) peut la retirer.',
+      );
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.taskNote.delete({ where: { id: noteId } });

@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+
+import type { AssetAttachment } from '@abritek/toast-shared';
+
 import {
   deleteAttachment,
   downloadAttachment,
@@ -7,9 +10,8 @@ import {
   uploadAttachment,
 } from '@/shared/api/api';
 import { formatBytes, formatDateTime } from '@/shared/labels';
-import { useToast } from '@/shared/ui/toast-context';
 import { useConfirm } from '@/shared/ui/confirm-context';
-import type { AssetAttachment } from '@abritek/toast-shared';
+import { useToast } from '@/shared/ui/toast-context';
 
 type Props = {
   /** `/assets/:id/attachments` or `/software-assets/:id/attachments` (see attachmentsPath). */
@@ -70,7 +72,8 @@ export function AssetAttachmentsCard({ basePath, canManage, onHistoryShouldRefre
     }
     if (failures.length) setError(failures.join(' · '));
     const okCount = list.length - failures.length;
-    if (okCount > 0) toast.success(okCount === 1 ? 'Fichier ajouté.' : `${okCount} fichiers ajoutés.`);
+    if (okCount > 0)
+      toast.success(okCount === 1 ? 'Fichier ajouté.' : `${okCount} fichiers ajoutés.`);
     onHistoryShouldRefresh?.();
   };
 
@@ -170,9 +173,7 @@ export function AssetAttachmentsCard({ basePath, canManage, onHistoryShouldRefre
         </div>
       )}
 
-      {items && items.length === 0 && (
-        <p className="muted">Aucune pièce jointe sur cet actif.</p>
-      )}
+      {items && items.length === 0 && <p className="muted">Aucune pièce jointe sur cet actif.</p>}
 
       {items && items.length > 0 && (
         <ul className="attachments">

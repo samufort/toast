@@ -1,27 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+
+import type { ListFilters, ListResult, OwnerType, Sector } from '@abritek/toast-shared';
+
+import { useAssetTypes } from '@/features/asset-types';
+import { useAuth } from '@/features/auth';
+import { deactivateAsset, exportAssetsCsv, listAssets, reactivateAsset } from '@/shared/api/api';
+import { useDebouncedValue, usePageTitle } from '@/shared/hooks';
 import {
-  exportAssetsCsv,
-  deactivateAsset,
-  listAssets,
-  reactivateAsset,
-} from '@/shared/api/api';
-import {
+  formatDate,
+  formatPrice,
   OWNER_TYPE_OPTIONS,
   SECTOR_LABEL,
   SECTOR_OPTIONS,
-  formatDate,
-  formatPrice,
   typeOptions,
 } from '@/shared/labels';
 import { Badge } from '@/shared/ui/Badge';
 import { Combobox } from '@/shared/ui/Combobox';
-import { useAuth } from '@/features/auth';
-import { useAssetTypes } from '@/features/asset-types';
 import { useToast } from '@/shared/ui/toast-context';
-import { useDebouncedValue, usePageTitle } from '@/shared/hooks';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { ListFilters, ListResult, OwnerType, Sector } from '@abritek/toast-shared';
 
 const PAGE_SIZE = 25;
 
@@ -70,12 +66,13 @@ export function AssetsListPage() {
   // Search is applied once typing pauses (300 ms) to avoid a request per keystroke.
   useEffect(() => {
     setFilters((f) =>
-      (f.search ?? '') === debouncedSearch ? f : { ...f, search: debouncedSearch || undefined, page: 1 },
+      (f.search ?? '') === debouncedSearch
+        ? f
+        : { ...f, search: debouncedSearch || undefined, page: 1 },
     );
   }, [debouncedSearch]);
 
-  const update = (patch: Partial<ListFilters>) =>
-    setFilters((f) => ({ ...f, ...patch, page: 1 }));
+  const update = (patch: Partial<ListFilters>) => setFilters((f) => ({ ...f, ...patch, page: 1 }));
 
   const onDeactivate = async (id: string) => {
     setBusyId(id);
@@ -125,7 +122,9 @@ export function AssetsListPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Actifs physiques</h1>
-          <p>Inventaire de l’équipement IT — {total} {total === 1 ? 'élément' : 'éléments'}</p>
+          <p>
+            Inventaire de l’équipement IT — {total} {total === 1 ? 'élément' : 'éléments'}
+          </p>
         </div>
         <div className="page-header__actions">
           <button
@@ -176,18 +175,14 @@ export function AssetsListPage() {
           {filters.ownerType === 'SECTOR' ? (
             <Combobox<Sector>
               value={filters.sector ?? ''}
-              onChange={(v) =>
-                update({ sector: (v || undefined) as Sector | undefined })
-              }
+              onChange={(v) => update({ sector: (v || undefined) as Sector | undefined })}
               options={SECTOR_OPTIONS}
               placeholder="Tous les secteurs"
             />
           ) : (
             <select
               className="select"
-              value={
-                filters.active === undefined ? 'all' : filters.active ? 'active' : 'inactive'
-              }
+              value={filters.active === undefined ? 'all' : filters.active ? 'active' : 'inactive'}
               onChange={(e) => {
                 const v = e.target.value;
                 update({
@@ -236,17 +231,18 @@ export function AssetsListPage() {
                   >
                     <td className="table__id">{a.identifier}</td>
                     <td>
-                      <Badge tone="type">
-                        {typeById.get(a.typeId)?.label ?? '—'}
-                      </Badge>
+                      <Badge tone="type">{typeById.get(a.typeId)?.label ?? '—'}</Badge>
                     </td>
                     <td>
-                      {a.brand} <span style={{ color: 'var(--color-text-secondary)' }}>/ {a.model}</span>
+                      {a.brand}{' '}
+                      <span style={{ color: 'var(--color-text-secondary)' }}>/ {a.model}</span>
                     </td>
                     <td>
                       {a.ownerType === 'EMPLOYEE'
                         ? a.ownerEmployee
-                        : a.ownerSector ? SECTOR_LABEL[a.ownerSector] : '—'}
+                        : a.ownerSector
+                          ? SECTOR_LABEL[a.ownerSector]
+                          : '—'}
                     </td>
                     <td>{formatDate(a.purchaseDate)}</td>
                     <td>{formatPrice(a.priceCents)}</td>
@@ -262,8 +258,8 @@ export function AssetsListPage() {
                         <Link to={`/assets/${a.id}/edit`} className="btn btn--ghost btn--sm">
                           {canManage ? 'Modifier' : 'Consulter'}
                         </Link>
-                        {canManage && (
-                          a.active ? (
+                        {canManage &&
+                          (a.active ? (
                             <button
                               type="button"
                               className="btn btn--danger btn--sm"
@@ -281,8 +277,7 @@ export function AssetsListPage() {
                             >
                               Réactiver
                             </button>
-                          )
-                        )}
+                          ))}
                       </div>
                     </td>
                   </tr>

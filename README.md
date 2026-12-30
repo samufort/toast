@@ -37,10 +37,10 @@ docker-compose.yml      Postgres for development
 
 ## Scripts
 
-| Script | Description |
-|---|---|
-| `npm run dev` | Run API + web together (concurrent) |
-| `npm run build` | Build both apps |
-| `npm run db:up` / `npm run db:down` | Postgres container lifecycle |
-| `npm run db:migrate` | Run Prisma migrations |
-| `npm run db:studio` | Open Prisma Studio |
+| Script                              | Description                         |
+| ----------------------------------- | ----------------------------------- |
+| `npm run dev`                       | Run API + web together (concurrent) |
+| `npm run build`                     | Build both apps                     |
+| `npm run db:up` / `npm run db:down` | Postgres container lifecycle        |
+| `npm run db:migrate`                | Run Prisma migrations               |
+| `npm run db:studio`                 | Open Prisma Studio                  |

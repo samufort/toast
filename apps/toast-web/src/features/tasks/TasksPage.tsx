@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+
+import {
+  ASSET_TASK_STATUSES,
+  type AssetTaskStatus,
+  type TaskListFilters,
+  type TaskListItem,
+  type TaskListResult,
+} from '@abritek/toast-shared';
+
+import { useAssetTypes } from '@/features/asset-types';
+import { useAuth } from '@/features/auth';
+import { useTeams } from '@/features/teams';
 import { assignAssetTask, listAllTasks, transitionAssetTask } from '@/shared/api/api';
+import { useDebouncedValue, usePageTitle } from '@/shared/hooks';
 import {
   ASSET_TASK_STATUS_LABEL,
   assigneeLabel,
@@ -11,15 +24,11 @@ import {
   typeOptions,
 } from '@/shared/labels';
 import { Combobox } from '@/shared/ui/Combobox';
+import { useToast } from '@/shared/ui/toast-context';
+
+import { useAssignees } from './assignees-context';
 import { DueBadge } from './DueBadge';
 import { TaskNotesPanel } from './TaskNotesPanel';
-import { useAuth } from '@/features/auth';
-import { useAssetTypes } from '@/features/asset-types';
-import { useAssignees } from './assignees-context';
-import { useTeams } from '@/features/teams';
-import { useToast } from '@/shared/ui/toast-context';
-import { useDebouncedValue, usePageTitle } from '@/shared/hooks';
-import { ASSET_TASK_STATUSES, type AssetTaskStatus, type TaskListFilters, type TaskListItem, type TaskListResult } from '@abritek/toast-shared';
 
 const PAGE_SIZE = 50;
 /** Max allowed by the API; a month grid holds 42 days so this is plenty. */
@@ -129,10 +138,7 @@ export function TasksPage() {
   const [tick, setTick] = useState(0);
 
   const typeOpts = useMemo(() => typeOptions(types), [types]);
-  const teamOpts = useMemo(
-    () => teams.map((t) => ({ value: t.id, label: t.name })),
-    [teams],
-  );
+  const teamOpts = useMemo(() => teams.map((t) => ({ value: t.id, label: t.name })), [teams]);
 
   // Calendar fetches the visible 6-week range; table fetches the paged preset.
   const grid = useMemo(() => monthGrid(month), [month]);
@@ -168,7 +174,9 @@ export function TasksPage() {
 
   useEffect(() => {
     setFilters((f) =>
-      (f.search ?? '') === debouncedSearch ? f : { ...f, search: debouncedSearch || undefined, page: 1 },
+      (f.search ?? '') === debouncedSearch
+        ? f
+        : { ...f, search: debouncedSearch || undefined, page: 1 },
     );
   }, [debouncedSearch]);
 
@@ -197,8 +205,7 @@ export function TasksPage() {
     update({ ...presetToFilters(p), ...(p === 'overdue' ? { status: 'SCHEDULED' } : {}) });
   };
 
-  const canAct = (t: TaskListItem) =>
-    canAssign || (!!user && t.assigneeId === user.id);
+  const canAct = (t: TaskListItem) => canAssign || (!!user && t.assigneeId === user.id);
 
   const onDone = async (task: TaskListItem) => {
     setBusyId(task.id);
@@ -316,9 +323,7 @@ export function TasksPage() {
           ) : (
             <Combobox<AssetTaskStatus>
               value={filters.status ?? ''}
-              onChange={(v) =>
-                update({ status: (v || undefined) as AssetTaskStatus | undefined })
-              }
+              onChange={(v) => update({ status: (v || undefined) as AssetTaskStatus | undefined })}
               options={STATUS_OPTIONS}
               placeholder="Planifiées (défaut)"
             />
@@ -386,7 +391,7 @@ export function TasksPage() {
               <TaskDetails
                 task={t}
                 typeLabel={typeById.get(t.asset.typeId)?.label ?? null}
-                teamName={t.teamId ? teamById.get(t.teamId)?.name ?? null : null}
+                teamName={t.teamId ? (teamById.get(t.teamId)?.name ?? null) : null}
                 canAct={canAct(t)}
                 canAssign={canAssign}
                 canManage={canManageTasks}
@@ -407,7 +412,7 @@ export function TasksPage() {
             filters={filters}
             setPage={(page) => setFilters((f) => ({ ...f, page }))}
             typeLabel={(id) => typeById.get(id)?.label ?? '—'}
-            teamName={(id) => (id ? teamById.get(id)?.name ?? '—' : '—')}
+            teamName={(id) => (id ? (teamById.get(id)?.name ?? '—') : '—')}
             canAct={canAct}
             canAssign={canAssign}
             canReadAssets={canReadAssets}
@@ -471,13 +476,23 @@ function CalendarView({
     <div className="calendar">
       <div className="calendar__toolbar">
         <div className="calendar__nav">
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onPrev} aria-label="Mois précédent">
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={onPrev}
+            aria-label="Mois précédent"
+          >
             ◀
           </button>
           <button type="button" className="btn btn--secondary btn--sm" onClick={onToday}>
             Aujourd’hui
           </button>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onNext} aria-label="Mois suivant">
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={onNext}
+            aria-label="Mois suivant"
+          >
             ▶
           </button>
         </div>

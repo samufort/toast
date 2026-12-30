@@ -14,11 +14,13 @@ import {
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { Permission } from '@prisma/client';
 import type { Response } from 'express';
+
+import type { AuthUser } from '@abritek/toast-shared';
+
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
 import { RequirePermission } from '../../../shared/ui/http/permissions.decorator';
-import { CreateTaskNoteBody } from './create-task-note.body';
 import { TaskNotesService } from '../../application/task-notes.service';
-import type { AuthUser } from '@abritek/toast-shared';
+import { CreateTaskNoteBody } from './create-task-note.body';
 
 /** Endpoint gate is TASK_READ_OWN everywhere; the service enforces row-level rights. */
 @Controller('asset-tasks/:taskId/notes')

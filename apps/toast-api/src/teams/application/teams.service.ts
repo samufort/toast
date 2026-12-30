@@ -1,11 +1,9 @@
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Team } from '@prisma/client';
-import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
+
 import type { TeamPayload, TeamUpdatePayload } from '@abritek/toast-shared';
+
+import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
 
 @Injectable()
 export class TeamsService {
@@ -43,10 +41,7 @@ export class TeamsService {
       await this.prisma.team.delete({ where: { id } });
       return { id };
     } catch (e) {
-      if (
-        e instanceof Prisma.PrismaClientKnownRequestError &&
-        e.code === 'P2003'
-      ) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003') {
         throw new ConflictException(
           'Cette équipe est référencée par des modèles de tâches ou des tâches actives. ' +
             'Retirez ces références avant de la supprimer.',
@@ -63,10 +58,7 @@ export class TeamsService {
   }
 
   private translate(e: unknown, name: string): never {
-    if (
-      e instanceof Prisma.PrismaClientKnownRequestError &&
-      e.code === 'P2002'
-    ) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
       throw new ConflictException(`Une équipe nommée « ${name} » existe déjà.`);
     }
     throw e as Error;

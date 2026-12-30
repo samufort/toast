@@ -1,6 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
-import { Public } from '../../ui/http/public.decorator';
+
 import type { HealthResponse } from '@abritek/toast-shared';
+
+import { Public } from '../../ui/http/public.decorator';
 import { HealthService } from './health.service';
 
 @Public()

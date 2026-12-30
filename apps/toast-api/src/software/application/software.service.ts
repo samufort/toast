@@ -5,23 +5,31 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  OwnerType,
-  Prisma,
-  Sector,
-  SoftwareAsset,
-  SoftwareHistoryAction,
-} from '@prisma/client';
-import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
-import { addRecurrence, normalizeRecurrence, toDateOnly, todayUtc } from '../../shared/domain/recurrence';
+import { OwnerType, Prisma, Sector, SoftwareAsset, SoftwareHistoryAction } from '@prisma/client';
+
+import type {
+  AuthUser,
+  InstallationPayload,
+  InstallationUpdatePayload,
+  SoftwareListFilters,
+  SoftwarePayload,
+  SoftwareUpdatePayload,
+} from '@abritek/toast-shared';
+
 import { OWNER_TYPE_LABEL, SECTOR_LABEL } from '../../shared/application/owner-labels';
+import {
+  addRecurrence,
+  normalizeRecurrence,
+  toDateOnly,
+  todayUtc,
+} from '../../shared/domain/recurrence';
+import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
 import {
   BILLING_PERIOD_LABEL,
   LICENSE_TYPE_LABEL,
   RECURRENCE_UNIT_LABEL,
   SOFTWARE_CATEGORY_LABEL,
 } from './software-labels';
-import type { AuthUser, InstallationPayload, InstallationUpdatePayload, SoftwareListFilters, SoftwarePayload, SoftwareUpdatePayload } from '@abritek/toast-shared';
 
 /** Columns that participate in the UPDATED diff. Mirror in SOFTWARE_FIELD_LABEL (web). */
 const DIFF_FIELDS = [
@@ -163,7 +171,12 @@ export class SoftwareService {
         include: LIST_INCLUDE,
       });
       await tx.softwareAssetHistory.create({
-        data: { softwareAssetId: row.id, actorId: actor.id, action: SoftwareHistoryAction.CREATED, changes: {} },
+        data: {
+          softwareAssetId: row.id,
+          actorId: actor.id,
+          action: SoftwareHistoryAction.CREATED,
+          changes: {},
+        },
       });
       return { ...row, seatCostCents: 0 };
     });
@@ -181,7 +194,12 @@ export class SoftwareService {
       const updated = await tx.softwareAsset.update({ where: { id }, data, include: LIST_INCLUDE });
       if (Object.keys(diff).length > 0) {
         await tx.softwareAssetHistory.create({
-          data: { softwareAssetId: id, actorId: actor.id, action: SoftwareHistoryAction.UPDATED, changes: diff },
+          data: {
+            softwareAssetId: id,
+            actorId: actor.id,
+            action: SoftwareHistoryAction.UPDATED,
+            changes: diff,
+          },
         });
       }
       return { ...updated, seatCostCents: existing.seatCostCents };
@@ -192,7 +210,11 @@ export class SoftwareService {
     const existing = await this.get(id);
     if (existing.active === active) return existing;
     return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.softwareAsset.update({ where: { id }, data: { active }, include: LIST_INCLUDE });
+      const updated = await tx.softwareAsset.update({
+        where: { id },
+        data: { active },
+        include: LIST_INCLUDE,
+      });
       await tx.softwareAssetHistory.create({
         data: {
           softwareAssetId: id,
@@ -218,13 +240,25 @@ export class SoftwareService {
 
   /** Software installed on one device — for the physical asset's "Logiciels" tab. */
   async listForPhysicalAsset(physicalAssetId: string) {
-    const asset = await this.prisma.physicalAsset.findUnique({ where: { id: physicalAssetId }, select: { id: true } });
+    const asset = await this.prisma.physicalAsset.findUnique({
+      where: { id: physicalAssetId },
+      select: { id: true },
+    });
     if (!asset) throw new NotFoundException(`Actif ${physicalAssetId} introuvable.`);
     return this.prisma.softwareInstallation.findMany({
       where: { physicalAssetId },
       include: {
         softwareAsset: {
-          select: { id: true, name: true, publisher: true, version: true, category: true, licenseType: true, expiryDate: true, active: true },
+          select: {
+            id: true,
+            name: true,
+            publisher: true,
+            version: true,
+            category: true,
+            licenseType: true,
+            expiryDate: true,
+            active: true,
+          },
         },
       },
       orderBy: { createdAt: 'asc' },
@@ -253,7 +287,11 @@ export class SoftwareService {
     // Same person twice on the same licence (without a device to tell them apart) is a mistake.
     if (assigneeName && !physicalAssetId) {
       const dup = await this.prisma.softwareInstallation.findFirst({
-        where: { softwareAssetId, physicalAssetId: null, assigneeName: { equals: assigneeName, mode: 'insensitive' } },
+        where: {
+          softwareAssetId,
+          physicalAssetId: null,
+          assigneeName: { equals: assigneeName, mode: 'insensitive' },
+        },
         select: { id: true },
       });
       if (dup) throw new ConflictException(`${assigneeName} a déjà un poste sur ce logiciel.`);
@@ -286,7 +324,9 @@ export class SoftwareService {
       });
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        throw new ConflictException(`Ce logiciel est déjà attribué à ${device?.identifier ?? label}.`);
+        throw new ConflictException(
+          `Ce logiciel est déjà attribué à ${device?.identifier ?? label}.`,
+        );
       }
       throw e;
     }
@@ -310,7 +350,8 @@ export class SoftwareService {
     const base = existing.expiryDate && existing.expiryDate >= today ? existing.expiryDate : today;
     let next = addRecurrence(base, existing.renewalInterval, existing.renewalUnit);
     // Guard against a stale past expiry several terms behind.
-    while (next <= today) next = addRecurrence(next, existing.renewalInterval, existing.renewalUnit);
+    while (next <= today)
+      next = addRecurrence(next, existing.renewalInterval, existing.renewalUnit);
     const from = existing.expiryDate ? existing.expiryDate.toISOString().slice(0, 10) : null;
     const to = next.toISOString().slice(0, 10);
     return this.prisma.$transaction(async (tx) => {
@@ -362,7 +403,10 @@ export class SoftwareService {
             softwareAssetId: r.id,
             actorId: null,
             action: SoftwareHistoryAction.RENEWED,
-            changes: { expiryDate: { from, to }, trigger: { from: null, to: 'Renouvellement automatique' } },
+            changes: {
+              expiryDate: { from, to },
+              trigger: { from: null, to: 'Renouvellement automatique' },
+            },
           },
         });
       });
@@ -372,20 +416,36 @@ export class SoftwareService {
   }
 
   /** Edit a seat's details. Changes to price/key/date are audited as UPDATED on the licence. */
-  async updateInstallation(softwareAssetId: string, installationId: string, dto: InstallationUpdatePayload, actor: AuthUser) {
+  async updateInstallation(
+    softwareAssetId: string,
+    installationId: string,
+    dto: InstallationUpdatePayload,
+    actor: AuthUser,
+  ) {
     const row = await this.prisma.softwareInstallation.findFirst({
       where: { id: installationId, softwareAssetId },
       include: INSTALLATION_INCLUDE,
     });
     if (!row) throw new NotFoundException(`Attribution ${installationId} introuvable.`);
-    const assigneeName = dto.assigneeName === undefined ? row.assigneeName : dto.assigneeName?.trim() || null;
+    const assigneeName =
+      dto.assigneeName === undefined ? row.assigneeName : dto.assigneeName?.trim() || null;
     if (!assigneeName && !row.physicalAssetId) {
       throw new BadRequestException('Une attribution doit garder une personne ou un appareil.');
     }
     const data = {
       assigneeName,
-      installedAt: dto.installedAt === undefined ? undefined : dto.installedAt ? toDateOnly(dto.installedAt) : null,
-      purchaseDate: dto.purchaseDate === undefined ? undefined : dto.purchaseDate ? toDateOnly(dto.purchaseDate) : null,
+      installedAt:
+        dto.installedAt === undefined
+          ? undefined
+          : dto.installedAt
+            ? toDateOnly(dto.installedAt)
+            : null,
+      purchaseDate:
+        dto.purchaseDate === undefined
+          ? undefined
+          : dto.purchaseDate
+            ? toDateOnly(dto.purchaseDate)
+            : null,
       priceCents: dto.priceCents === undefined ? undefined : dto.priceCents,
       licenseKey: dto.licenseKey === undefined ? undefined : dto.licenseKey?.trim() || null,
       notes: dto.notes === undefined ? undefined : dto.notes?.trim() || null,
@@ -406,7 +466,11 @@ export class SoftwareService {
       if (before[k] !== after) diff[`seat.${k}`] = { from: before[k] ?? null, to: after ?? null };
     }
     return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.softwareInstallation.update({ where: { id: row.id }, data, include: INSTALLATION_INCLUDE });
+      const updated = await tx.softwareInstallation.update({
+        where: { id: row.id },
+        data,
+        include: INSTALLATION_INCLUDE,
+      });
       if (Object.keys(diff).length) {
         await tx.softwareAssetHistory.create({
           data: {
@@ -434,7 +498,12 @@ export class SoftwareService {
           softwareAssetId,
           actorId: actor.id,
           action: SoftwareHistoryAction.INSTALLATION_REMOVED,
-          changes: { installation: { from: seatLabel(row.assigneeName, row.physicalAsset?.identifier ?? null), to: null } },
+          changes: {
+            installation: {
+              from: seatLabel(row.assigneeName, row.physicalAsset?.identifier ?? null),
+              to: null,
+            },
+          },
         },
       });
     });
@@ -452,9 +521,28 @@ export class SoftwareService {
       }),
     );
     const header = [
-      'Nom', 'Éditeur', 'Version', 'Catégorie', 'Type de licence', 'Postes', 'Postes attribués',
-      'Clé de licence', 'Date d’achat', 'Échéance / renouvellement', 'Récurrence', 'Renouvellement auto', 'Prix (CAD)', 'Coût des attributions (CAD)', 'Facturation',
-      'Fournisseur', 'Facture Prextra', 'Type de propriétaire', 'Propriétaire', 'Notes', 'Actif', 'Créé le',
+      'Nom',
+      'Éditeur',
+      'Version',
+      'Catégorie',
+      'Type de licence',
+      'Postes',
+      'Postes attribués',
+      'Clé de licence',
+      'Date d’achat',
+      'Échéance / renouvellement',
+      'Récurrence',
+      'Renouvellement auto',
+      'Prix (CAD)',
+      'Coût des attributions (CAD)',
+      'Facturation',
+      'Fournisseur',
+      'Facture Prextra',
+      'Type de propriétaire',
+      'Propriétaire',
+      'Notes',
+      'Actif',
+      'Créé le',
     ];
     const lines = rows.map((r) => [
       r.name,
@@ -467,7 +555,9 @@ export class SoftwareService {
       r.licenseKey ?? '',
       isoDate(r.purchaseDate),
       isoDate(r.expiryDate),
-      r.renewalInterval && r.renewalUnit ? `${r.renewalInterval} ${RECURRENCE_UNIT_LABEL[r.renewalUnit]}` : '',
+      r.renewalInterval && r.renewalUnit
+        ? `${r.renewalInterval} ${RECURRENCE_UNIT_LABEL[r.renewalUnit]}`
+        : '',
       r.autoRenew ? 'Oui' : 'Non',
       (r.priceCents / 100).toFixed(2).replace('.', ','),
       (r.seatCostCents / 100).toFixed(2).replace('.', ','),
@@ -475,7 +565,11 @@ export class SoftwareService {
       r.supplier ?? '',
       r.prextraInvoice ?? '',
       r.ownerType ? OWNER_TYPE_LABEL[r.ownerType] : '',
-      r.ownerType === 'SECTOR' ? (r.ownerSector ? SECTOR_LABEL[r.ownerSector] : '') : r.ownerEmployee ?? '',
+      r.ownerType === 'SECTOR'
+        ? r.ownerSector
+          ? SECTOR_LABEL[r.ownerSector]
+          : ''
+        : (r.ownerEmployee ?? ''),
       r.notes ?? '',
       r.active ? 'Oui' : 'Non',
       isoDate(r.createdAt),
@@ -485,15 +579,25 @@ export class SoftwareService {
 
   // ---- helpers ----
 
-  private buildWriteData(src: SoftwarePayload & { purchaseDate?: string | Date | null; expiryDate?: string | Date | null }) {
+  private buildWriteData(
+    src: SoftwarePayload & {
+      purchaseDate?: string | Date | null;
+      expiryDate?: string | Date | null;
+    },
+  ) {
     const ownerType = src.ownerType ?? null;
-    const ownerEmployee = ownerType === OwnerType.EMPLOYEE ? src.ownerEmployee?.trim() || null : null;
-    const ownerSector = ownerType === OwnerType.SECTOR ? src.ownerSector ?? null : null;
+    const ownerEmployee =
+      ownerType === OwnerType.EMPLOYEE ? src.ownerEmployee?.trim() || null : null;
+    const ownerSector = ownerType === OwnerType.SECTOR ? (src.ownerSector ?? null) : null;
     if (ownerType === OwnerType.EMPLOYEE && !ownerEmployee) {
-      throw new BadRequestException('Le nom de l’employé est requis lorsque le propriétaire est un employé.');
+      throw new BadRequestException(
+        'Le nom de l’employé est requis lorsque le propriétaire est un employé.',
+      );
     }
     if (ownerType === OwnerType.SECTOR && !ownerSector) {
-      throw new BadRequestException('Le secteur est requis lorsque le propriétaire est un secteur.');
+      throw new BadRequestException(
+        'Le secteur est requis lorsque le propriétaire est un secteur.',
+      );
     }
     const rec = normalizeRecurrence(src.renewalInterval, src.renewalUnit);
     const purchase = src.purchaseDate ? toDateOnly(src.purchaseDate) : null;
@@ -538,10 +642,13 @@ function normalize(v: unknown): DiffValue {
   if (v === undefined || v === null) return null;
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return v;
-  return String(v);
+  return JSON.stringify(v);
 }
 
-function computeDiff(before: SoftwareAsset, after: Prisma.SoftwareAssetUncheckedCreateInput): Prisma.JsonObject {
+function computeDiff(
+  before: SoftwareAsset,
+  after: Prisma.SoftwareAssetUncheckedCreateInput,
+): Prisma.JsonObject {
   const out: Record<string, { from: DiffValue; to: DiffValue }> = {};
   for (const f of DIFF_FIELDS) {
     const a = normalize(before[f]);

@@ -1,4 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+
+import type {
+  AssetHistoryActor,
+  AssetHistoryEvent,
+  AssetTypeFieldDef,
+} from '@abritek/toast-shared';
+
+import { useAssetTypes } from '@/features/asset-types';
+import { useTeams } from '@/features/teams';
 import { getAssetHistory } from '@/shared/api/api';
 import {
   ASSET_HISTORY_ACTION_LABEL,
@@ -6,9 +15,6 @@ import {
   formatAssetValue,
   formatDateTime,
 } from '@/shared/labels';
-import { useAssetTypes } from '@/features/asset-types';
-import { useTeams } from '@/features/teams';
-import type { AssetHistoryActor, AssetHistoryEvent, AssetTypeFieldDef } from '@abritek/toast-shared';
 
 function actorName(actor: AssetHistoryActor): string {
   if (!actor) return 'Système';
@@ -34,21 +40,13 @@ const TASK_ACTIONS = new Set([
   'TASK_NOTE_REMOVED',
 ]);
 
-export function AssetHistoryPanel({
-  assetId,
-  assetCreatedAt,
-  customDefs,
-  refreshKey = 0,
-}: Props) {
+export function AssetHistoryPanel({ assetId, assetCreatedAt, customDefs, refreshKey = 0 }: Props) {
   const [events, setEvents] = useState<AssetHistoryEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { byId: typeById, byKey: typeByKey } = useAssetTypes();
   const { byId: teamById } = useTeams();
 
-  const defByKey = useMemo(
-    () => new Map(customDefs.map((d) => [d.key, d])),
-    [customDefs],
-  );
+  const defByKey = useMemo(() => new Map(customDefs.map((d) => [d.key, d])), [customDefs]);
 
   useEffect(() => {
     setEvents(null);
@@ -100,32 +98,28 @@ export function AssetHistoryPanel({
               {event.notes && <div className="timeline__notes">« {event.notes} »</div>}
 
               {Object.keys(event.changes ?? {}).length > 0 && (
-                  <ul className="timeline__diff">
-                    {Object.entries(event.changes).map(([field, { from, to }]) => (
-                      <li key={field}>
-                        <span className="timeline__field">
-                          {fieldLabel(field, defByKey)}
-                        </span>
-                        {' : '}
-                        <span className="timeline__from">
-                          {formatAssetValue(field, from, defByKey, typeById, typeByKey)}
-                        </span>
-                        {' → '}
-                        <span className="timeline__to">
-                          {formatAssetValue(field, to, defByKey, typeById, typeByKey)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <ul className="timeline__diff">
+                  {Object.entries(event.changes).map(([field, { from, to }]) => (
+                    <li key={field}>
+                      <span className="timeline__field">{fieldLabel(field, defByKey)}</span>
+                      {' : '}
+                      <span className="timeline__from">
+                        {formatAssetValue(field, from, defByKey, typeById, typeByKey)}
+                      </span>
+                      {' → '}
+                      <span className="timeline__to">
+                        {formatAssetValue(field, to, defByKey, typeById, typeByKey)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
           {!events.some((e) => e.action === 'CREATED') && (
             <li className="timeline__item">
               <div className="timeline__head">
-                <span className="timeline__action timeline__action--created">
-                  Créé
-                </span>
+                <span className="timeline__action timeline__action--created">Créé</span>
                 <span className="timeline__meta">· {formatDateTime(assetCreatedAt)}</span>
               </div>
             </li>

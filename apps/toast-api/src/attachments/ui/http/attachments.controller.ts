@@ -13,14 +13,20 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Permission } from '@prisma/client';
 import type { Response } from 'express';
+
+import type { AuthUser } from '@abritek/toast-shared';
+
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
 import { RequirePermission } from '../../../shared/ui/http/permissions.decorator';
 import { AttachmentsService, type AttachmentOwner } from '../../application/attachments.service';
-import type { AuthUser } from '@abritek/toast-shared';
 
 const UPLOAD = FileInterceptor('file', { limits: { fileSize: 50 * 1024 * 1024 } });
 
-function stream(res: Response, row: { mimeType: string; sizeBytes: number; fileName: string }, body: NodeJS.ReadableStream & { on: (ev: 'error', cb: () => void) => unknown }) {
+function stream(
+  res: Response,
+  row: { mimeType: string; sizeBytes: number; fileName: string },
+  body: NodeJS.ReadableStream & { on: (ev: 'error', cb: () => void) => unknown },
+) {
   const inline = res.req.query.inline === '1';
   res.setHeader('Content-Type', row.mimeType);
   res.setHeader('Content-Length', String(row.sizeBytes));

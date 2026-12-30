@@ -52,7 +52,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function ConfirmDialog({ opts, onClose }: { opts: ConfirmOptions; onClose: (ok: boolean) => void }) {
+function ConfirmDialog({
+  opts,
+  onClose,
+}: {
+  opts: ConfirmOptions;
+  onClose: (ok: boolean) => void;
+}) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const danger = opts.danger ?? true;
 
@@ -85,7 +91,12 @@ function ConfirmDialog({ opts, onClose }: { opts: ConfirmOptions; onClose: (ok: 
           </p>
         )}
         <div className="modal__actions">
-          <button ref={cancelRef} type="button" className="btn btn--ghost" onClick={() => onClose(false)}>
+          <button
+            ref={cancelRef}
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => onClose(false)}
+          >
             {opts.cancelLabel ?? 'Annuler'}
           </button>
           <button

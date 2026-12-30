@@ -1,19 +1,27 @@
 import { useEffect, useState } from 'react';
+
+import type { AssetHistoryActor, SoftwareHistoryEvent } from '@abritek/toast-shared';
+
 import { getSoftwareHistory } from '@/shared/api/api';
 import {
-  SOFTWARE_FIELD_LABEL,
-  SOFTWARE_HISTORY_ACTION_LABEL,
   formatDateTime,
   formatSoftwareValue,
+  SOFTWARE_FIELD_LABEL,
+  SOFTWARE_HISTORY_ACTION_LABEL,
 } from '@/shared/labels';
-import type { AssetHistoryActor, SoftwareHistoryEvent } from '@abritek/toast-shared';
 
 function actorName(actor: AssetHistoryActor): string {
   if (!actor) return 'Système';
   return actor.displayName ?? actor.email;
 }
 
-export function SoftwareHistoryPanel({ softwareId, refreshKey = 0 }: { softwareId: string; refreshKey?: number }) {
+export function SoftwareHistoryPanel({
+  softwareId,
+  refreshKey = 0,
+}: {
+  softwareId: string;
+  refreshKey?: number;
+}) {
   const [events, setEvents] = useState<SoftwareHistoryEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,7 +58,9 @@ export function SoftwareHistoryPanel({ softwareId, refreshKey = 0 }: { softwareI
                 <ul className="timeline__diff">
                   {Object.entries(ev.changes).map(([field, { from, to }]) => (
                     <li key={field}>
-                      <span className="timeline__field">{SOFTWARE_FIELD_LABEL[field] ?? field}</span>
+                      <span className="timeline__field">
+                        {SOFTWARE_FIELD_LABEL[field] ?? field}
+                      </span>
                       {' : '}
                       <span className="timeline__from">{formatSoftwareValue(field, from)}</span>
                       {' → '}

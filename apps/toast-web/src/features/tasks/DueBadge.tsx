@@ -1,18 +1,13 @@
+import type { AssetTaskStatus } from '@abritek/toast-shared';
+
 import { DUE_STATE_LABEL, dueState, formatDate } from '@/shared/labels';
 import { Badge } from '@/shared/ui/Badge';
-import type { AssetTaskStatus } from '@abritek/toast-shared';
 
 /**
  * Renders a task deadline with a tone that reflects urgency:
  * overdue → danger, today/soon → warning, later → plain date, none → muted dash.
  */
-export function DueBadge({
-  dueDate,
-  status,
-}: {
-  dueDate: string | null;
-  status: AssetTaskStatus;
-}) {
+export function DueBadge({ dueDate, status }: { dueDate: string | null; status: AssetTaskStatus }) {
   const state = dueState(dueDate, status);
   if (!dueDate) return <span className="muted">Aucune échéance</span>;
   if (state === 'none' || state === 'later') {
@@ -20,9 +15,7 @@ export function DueBadge({
   }
   return (
     <span className="due">
-      <Badge tone={state === 'overdue' ? 'danger' : 'warning'}>
-        {DUE_STATE_LABEL[state]}
-      </Badge>
+      <Badge tone={state === 'overdue' ? 'danger' : 'warning'}>{DUE_STATE_LABEL[state]}</Badge>
       <span>{formatDate(dueDate)}</span>
     </span>
   );

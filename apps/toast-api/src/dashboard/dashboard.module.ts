@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { DashboardController } from './ui/http/dashboard.controller';
+
 import { DashboardService } from './application/dashboard.service';
+import { DashboardController } from './ui/http/dashboard.controller';
 
 @Module({
   controllers: [DashboardController],

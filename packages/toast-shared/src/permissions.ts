@@ -11,7 +11,7 @@ export const PERMISSIONS = [
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
-/** Mirror of apps/api/src/auth/permissions.ts — keep both in sync. */
+/** Holding a permission also grants the ones listed here, transitively. */
 const IMPLIES: Partial<Record<Permission, Permission[]>> = {
   PHYSICAL_ASSET_MANAGE: ['PHYSICAL_ASSET_READ', 'TASK_MANAGE'],
   PHYSICAL_ASSET_READ: ['TASK_READ_ALL'],

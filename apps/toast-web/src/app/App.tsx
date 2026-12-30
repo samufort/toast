@@ -1,26 +1,21 @@
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+
 import {
-  RouterProvider,
-  createBrowserRouter,
-} from 'react-router-dom';
-import { AppShell } from './AppShell';
-import { AssetsListPage } from '@/features/assets';
-import { AssetFormPage } from '@/features/assets';
-import { TasksPage } from '@/features/tasks';
-import { SoftwareListPage } from '@/features/software';
-import { SoftwareFormPage } from '@/features/software';
+  AdminAssetTypeDetailPage,
+  AdminAssetTypesPage,
+  AssetTypesProvider,
+} from '@/features/asset-types';
+import { AssetFormPage, AssetsListPage } from '@/features/assets';
+import { AuthGate, AuthProvider, RequireAdmin, RequirePermission } from '@/features/auth';
 import { DashboardPage } from '@/features/dashboard';
-import { AdminAssetTypesPage } from '@/features/asset-types';
-import { AdminAssetTypeDetailPage } from '@/features/asset-types';
-import { AdminTeamsPage } from '@/features/teams';
+import { SoftwareFormPage, SoftwareListPage } from '@/features/software';
+import { AssigneesProvider, TasksPage } from '@/features/tasks';
+import { AdminTeamsPage, TeamsProvider } from '@/features/teams';
 import { AdminUsersPage } from '@/features/users';
-import { RequireAdmin, RequirePermission } from '@/features/auth';
-import { AuthGate } from '@/features/auth';
-import { AuthProvider } from '@/features/auth';
-import { AssetTypesProvider } from '@/features/asset-types';
-import { TeamsProvider } from '@/features/teams';
-import { AssigneesProvider } from '@/features/tasks';
-import { ToastProvider } from '@/shared/ui/toast-context';
 import { ConfirmProvider } from '@/shared/ui/confirm-context';
+import { ToastProvider } from '@/shared/ui/toast-context';
+
+import { AppShell } from './AppShell';
 
 const router = createBrowserRouter([
   {

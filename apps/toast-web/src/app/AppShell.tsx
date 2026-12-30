@@ -1,7 +1,8 @@
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ToastViewport } from '@/shared/ui/toast-context';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+
 import { useAuth } from '@/features/auth';
+import { ToastViewport } from '@/shared/ui/toast-context';
 
 export function AppShell({ children }: { children?: ReactNode }) {
   const { user, hasPermission, signOut } = useAuth();
@@ -31,31 +32,26 @@ export function AppShell({ children }: { children?: ReactNode }) {
         >
           <span className="app-header__burger" aria-hidden />
         </button>
-        <nav id="app-nav" className={`app-header__nav ${menuOpen ? 'is-open' : ''}`} aria-label="Navigation principale">
+        <nav
+          id="app-nav"
+          className={`app-header__nav ${menuOpen ? 'is-open' : ''}`}
+          aria-label="Navigation principale"
+        >
           <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}>
             Tableau de bord
           </NavLink>
           {canReadAssets && (
-            <NavLink
-              to="/assets"
-              className={({ isActive }) => (isActive ? 'active' : '')}
-            >
+            <NavLink to="/assets" className={({ isActive }) => (isActive ? 'active' : '')}>
               Actifs physiques
             </NavLink>
           )}
           {canReadSoftware && (
-            <NavLink
-              to="/software"
-              className={({ isActive }) => (isActive ? 'active' : '')}
-            >
+            <NavLink to="/software" className={({ isActive }) => (isActive ? 'active' : '')}>
               Actifs logiciels
             </NavLink>
           )}
           {canSeeTasks && (
-            <NavLink
-              to="/tasks"
-              className={({ isActive }) => (isActive ? 'active' : '')}
-            >
+            <NavLink to="/tasks" className={({ isActive }) => (isActive ? 'active' : '')}>
               Tâches
             </NavLink>
           )}
@@ -69,16 +65,10 @@ export function AppShell({ children }: { children?: ReactNode }) {
           )}
           {user?.isAdmin && (
             <>
-              <NavLink
-                to="/admin/teams"
-                className={({ isActive }) => (isActive ? 'active' : '')}
-              >
+              <NavLink to="/admin/teams" className={({ isActive }) => (isActive ? 'active' : '')}>
                 Équipes
               </NavLink>
-              <NavLink
-                to="/admin/users"
-                className={({ isActive }) => (isActive ? 'active' : '')}
-              >
+              <NavLink to="/admin/users" className={({ isActive }) => (isActive ? 'active' : '')}>
                 Utilisateurs
               </NavLink>
             </>
@@ -98,20 +88,14 @@ export function AppShell({ children }: { children?: ReactNode }) {
               {user.displayName ?? user.email}
               {user.isAdmin && <span className="app-header__badge">Admin</span>}
             </span>
-            <button
-              type="button"
-              className="app-header__signout"
-              onClick={() => void signOut()}
-            >
+            <button type="button" className="app-header__signout" onClick={() => void signOut()}>
               Déconnexion
             </button>
           </div>
         )}
       </header>
       <main className="app-main">
-        <div className="app-container">
-          {children ?? <Outlet />}
-        </div>
+        <div className="app-container">{children ?? <Outlet />}</div>
       </main>
       <ToastViewport />
     </div>

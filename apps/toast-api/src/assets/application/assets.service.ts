@@ -13,9 +13,16 @@ import {
   Prisma,
   Sector,
 } from '@prisma/client';
-import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
+
+import type {
+  AssetPayload,
+  AssetUpdatePayload,
+  AuthUser,
+  ListFilters,
+} from '@abritek/toast-shared';
+
 import { OWNER_TYPE_LABEL, SECTOR_LABEL } from '../../shared/application/owner-labels';
-import type { AssetPayload, AssetUpdatePayload, AuthUser, ListFilters } from '@abritek/toast-shared';
+import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
 
 type CustomFieldValue = string | number | boolean | null;
 type CustomFields = Record<string, CustomFieldValue>;
@@ -136,13 +143,13 @@ export class AssetsService {
     ];
 
     const rows = assets.map((a) => {
-      const cf = (a.customFields as Record<string, unknown> | null) ?? {};
+      const cf = (a.customFields as CustomFields | null) ?? {};
       const owner =
         a.ownerType === 'SECTOR'
           ? a.ownerSector
             ? SECTOR_LABEL[a.ownerSector]
             : ''
-          : a.ownerEmployee ?? '';
+          : (a.ownerEmployee ?? '');
       return [
         a.identifier,
         typeById.get(a.typeId)?.label ?? a.typeId,
@@ -240,26 +247,16 @@ export class AssetsService {
     }
   }
 
-  async update(
-    id: string,
-    dto: AssetUpdatePayload,
-    actor: AuthUser,
-  ): Promise<PhysicalAsset> {
+  async update(id: string, dto: AssetUpdatePayload, actor: AuthUser): Promise<PhysicalAsset> {
     const existing = await this.get(id);
     const merged: AssetWriteSource = {
       ...existing,
       ...stripUndefined(dto),
       customFields:
-        dto.customFields !== undefined
-          ? dto.customFields
-          : (existing.customFields as CustomFields),
+        dto.customFields !== undefined ? dto.customFields : (existing.customFields as CustomFields),
     };
 
-    this.validateOwner(
-      merged.ownerType,
-      merged.ownerEmployee,
-      merged.ownerSector,
-    );
+    this.validateOwner(merged.ownerType, merged.ownerEmployee, merged.ownerSector);
     if (merged.typeId !== existing.typeId) {
       await this.assertTypeExists(merged.typeId);
     }
@@ -344,10 +341,7 @@ export class AssetsService {
     });
   }
 
-  private validateCustomFields(
-    defs: AssetTypeFieldDef[],
-    raw: CustomFields,
-  ): CustomFields {
+  private validateCustomFields(defs: AssetTypeFieldDef[], raw: CustomFields): CustomFields {
     // Keys not in `defs` (e.g. left over from a prior type) are dropped —
     // matches the old "auto-null when type doesn't match" behavior.
     const out: CustomFields = {};
@@ -377,10 +371,8 @@ export class AssetsService {
       supplier: src.supplier,
       priceCents: src.priceCents,
       ownerType: src.ownerType,
-      ownerEmployee:
-        src.ownerType === OwnerType.EMPLOYEE ? (src.ownerEmployee ?? null) : null,
-      ownerSector:
-        src.ownerType === OwnerType.SECTOR ? (src.ownerSector ?? null) : null,
+      ownerEmployee: src.ownerType === OwnerType.EMPLOYEE ? (src.ownerEmployee ?? null) : null,
+      ownerSector: src.ownerType === OwnerType.SECTOR ? (src.ownerSector ?? null) : null,
       warrantyEndDate: src.warrantyEndDate ? new Date(src.warrantyEndDate) : null,
       prextraInvoice: src.prextraInvoice ?? null,
       serialNumber: src.serialNumber ?? null,
@@ -407,13 +399,8 @@ export class AssetsService {
   }
 
   private translateError(e: unknown, identifier: string): never {
-    if (
-      e instanceof Prisma.PrismaClientKnownRequestError &&
-      e.code === 'P2002'
-    ) {
-      throw new ConflictException(
-        `L’identifiant « ${identifier} » existe déjà.`,
-      );
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      throw new ConflictException(`L’identifiant « ${identifier} » existe déjà.`);
     }
     throw e as Error;
   }

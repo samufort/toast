@@ -69,9 +69,7 @@ export function Combobox<T extends string>({
 
   useLayoutEffect(() => {
     if (!open) return;
-    const el = listRef.current?.querySelector<HTMLLIElement>(
-      '.combo__option.is-highlighted',
-    );
+    const el = listRef.current?.querySelector<HTMLLIElement>('.combo__option.is-highlighted');
     el?.scrollIntoView({ block: 'nearest' });
   }, [highlight, open]);
 
@@ -157,12 +155,7 @@ export function Combobox<T extends string>({
         ▾
       </span>
       {open && (
-        <ul
-          id={`${id}-list`}
-          className="combo__list"
-          ref={listRef}
-          role="listbox"
-        >
+        <ul id={`${id}-list`} className="combo__list" ref={listRef} role="listbox">
           {filtered.length === 0 ? (
             <li className="combo__empty">{emptyText}</li>
           ) : (

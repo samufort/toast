@@ -10,9 +10,10 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+
 import { AdminGuard } from '../../../shared/ui/http/admin.guard';
-import { CreateTeamBody } from './create-team.body';
 import { TeamsService } from '../../application/teams.service';
+import { CreateTeamBody } from './create-team.body';
 import { UpdateTeamBody } from './update-team.body';
 
 @Controller('teams')
@@ -33,10 +34,7 @@ export class TeamsController {
 
   @Patch(':id')
   @UseGuards(AdminGuard)
-  update(
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() dto: UpdateTeamBody,
-  ) {
+  update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateTeamBody) {
     return this.teams.update(id, dto);
   }
 

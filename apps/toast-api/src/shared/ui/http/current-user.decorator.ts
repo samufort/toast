@@ -1,5 +1,6 @@
-import { ExecutionContext, createParamDecorator } from '@nestjs/common';
+import { createParamDecorator, ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
+
 import type { AuthUser } from '@abritek/toast-shared';
 
 export const CurrentUser = createParamDecorator(

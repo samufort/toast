@@ -11,6 +11,9 @@ import {
   Query,
 } from '@nestjs/common';
 import { Permission } from '@prisma/client';
+
+import type { AuthUser } from '@abritek/toast-shared';
+
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
 import { RequirePermission } from '../../../shared/ui/http/permissions.decorator';
 import { AssetTasksService } from '../../application/asset-tasks.service';
@@ -19,7 +22,6 @@ import { CreateAssetTaskBody } from './create-asset-task.body';
 import { ListAssetTasksQuery } from './list-asset-tasks.query';
 import { TransitionAssetTaskBody } from './transition-asset-task.body';
 import { UpdateAssetTaskBody } from './update-asset-task.body';
-import type { AuthUser } from '@abritek/toast-shared';
 
 /**
  * Permission model:
@@ -65,10 +67,7 @@ export class AssetTasksController {
 
   @Patch('asset-tasks/:id')
   @RequirePermission(Permission.TASK_MANAGE)
-  update(
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() dto: UpdateAssetTaskBody,
-  ) {
+  update(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateAssetTaskBody) {
     return this.svc.update(id, dto);
   }
 

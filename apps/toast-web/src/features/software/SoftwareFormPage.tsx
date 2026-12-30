@@ -1,29 +1,47 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { attachmentsPath, createSoftware, getSoftware, renewSoftware, updateSoftware } from '@/shared/api/api';
+
+import type {
+  BillingPeriod,
+  LicenseType,
+  OwnerType,
+  RecurrenceUnit,
+  Sector,
+  SoftwareAsset,
+  SoftwareCategory,
+  SoftwarePayload,
+} from '@abritek/toast-shared';
+
+import { AssetAttachmentsCard } from '@/features/attachments';
+import { useAuth } from '@/features/auth';
+import {
+  attachmentsPath,
+  createSoftware,
+  getSoftware,
+  renewSoftware,
+  updateSoftware,
+} from '@/shared/api/api';
+import { usePageTitle } from '@/shared/hooks';
 import {
   BILLING_PERIOD_OPTIONS,
+  formatLicenceTerm,
+  formatPrice,
+  formatSeats,
   LICENSE_TYPE_OPTIONS,
   OWNER_TYPE_OPTIONS,
   RECURRENCE_UNIT_OPTIONS,
   SECTOR_OPTIONS,
   SOFTWARE_CATEGORY_OPTIONS,
-  formatLicenceTerm,
-  formatPrice,
-  formatSeats,
 } from '@/shared/labels';
-import { Field } from '@/shared/ui/Field';
+import { Badge } from '@/shared/ui/Badge';
 import { Combobox } from '@/shared/ui/Combobox';
 import { DateInput } from '@/shared/ui/DateInput';
-import { Badge } from '@/shared/ui/Badge';
+import { Field } from '@/shared/ui/Field';
+import { useToast } from '@/shared/ui/toast-context';
+
 import { ExpiryBadge } from './ExpiryBadge';
-import { AssetAttachmentsCard } from '@/features/attachments';
 import { SoftwareHistoryPanel } from './SoftwareHistoryPanel';
 import { SoftwareInstallationsCard } from './SoftwareInstallationsCard';
-import { useAuth } from '@/features/auth';
-import { useToast } from '@/shared/ui/toast-context';
-import { usePageTitle } from '@/shared/hooks';
-import type { BillingPeriod, LicenseType, OwnerType, RecurrenceUnit, Sector, SoftwareAsset, SoftwareCategory, SoftwarePayload } from '@abritek/toast-shared';
 
 type FormState = {
   name: string;
@@ -100,7 +118,9 @@ function fromSoftware(s: SoftwareAsset): FormState {
 }
 
 function toPayload(s: FormState): SoftwarePayload {
-  const price = s.priceInput.trim() ? Math.round(parseFloat(s.priceInput.replace(',', '.')) * 100) : 0;
+  const price = s.priceInput.trim()
+    ? Math.round(parseFloat(s.priceInput.replace(',', '.')) * 100)
+    : 0;
   return {
     name: s.name.trim(),
     publisher: s.publisher.trim(),
@@ -179,7 +199,7 @@ export function SoftwareFormPage() {
     void load(id).finally(() => setLoading(false));
   }, [id]);
 
-  usePageTitle(isEdit ? software?.name ?? 'Logiciel' : 'Nouveau logiciel');
+  usePageTitle(isEdit ? (software?.name ?? 'Logiciel') : 'Nouveau logiciel');
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setState((s) => ({ ...s, [key]: value }));
@@ -202,8 +222,10 @@ export function SoftwareFormPage() {
         toast.success(`${updated.name} enregistré.`);
       } else {
         const created = await createSoftware(payload);
-        toast.success(`${created.name} créé. Vous pouvez maintenant enregistrer ses installations.`);
-        navigate(`/software/${created.id}/edit`);
+        toast.success(
+          `${created.name} créé. Vous pouvez maintenant enregistrer ses installations.`,
+        );
+        void navigate(`/software/${created.id}/edit`);
         return;
       }
     } catch (err) {
@@ -228,7 +250,7 @@ export function SoftwareFormPage() {
     <>
       <div className="page-header">
         <div className="page-header__title">
-          <h1>{isEdit ? software?.name ?? 'Logiciel' : 'Nouveau logiciel'}</h1>
+          <h1>{isEdit ? (software?.name ?? 'Logiciel') : 'Nouveau logiciel'}</h1>
           <p>
             {isEdit && software ? (
               <>
@@ -237,13 +259,25 @@ export function SoftwareFormPage() {
                 {' · '}
                 <ExpiryBadge expiryDate={software.expiryDate} autoRenew={software.autoRenew} />
                 {(software.renewalInterval || software.autoRenew) && (
-                  <> · {formatLicenceTerm(software.renewalInterval, software.renewalUnit, software.autoRenew)}</>
+                  <>
+                    {' '}
+                    ·{' '}
+                    {formatLicenceTerm(
+                      software.renewalInterval,
+                      software.renewalUnit,
+                      software.autoRenew,
+                    )}
+                  </>
                 )}
                 {software.seatCostCents > 0 && (
                   <>
                     {' · '}
                     Coût total {formatPrice(software.priceCents + software.seatCostCents)}
-                    <span className="muted"> (licence {formatPrice(software.priceCents)} + postes {formatPrice(software.seatCostCents)})</span>
+                    <span className="muted">
+                      {' '}
+                      (licence {formatPrice(software.priceCents)} + postes{' '}
+                      {formatPrice(software.seatCostCents)})
+                    </span>
                   </>
                 )}
                 {seats && (
@@ -314,13 +348,30 @@ export function SoftwareFormPage() {
                   <div className="form-section__title">Produit</div>
                   <div className="field-row field-row--3">
                     <Field label="Nom" required>
-                      <input className="input" value={state.name} onChange={(e) => set('name', e.target.value)} required maxLength={128} />
+                      <input
+                        className="input"
+                        value={state.name}
+                        onChange={(e) => set('name', e.target.value)}
+                        required
+                        maxLength={128}
+                      />
                     </Field>
                     <Field label="Éditeur" required>
-                      <input className="input" value={state.publisher} onChange={(e) => set('publisher', e.target.value)} required maxLength={128} />
+                      <input
+                        className="input"
+                        value={state.publisher}
+                        onChange={(e) => set('publisher', e.target.value)}
+                        required
+                        maxLength={128}
+                      />
                     </Field>
                     <Field label="Version">
-                      <input className="input input--mono" value={state.version} onChange={(e) => set('version', e.target.value)} maxLength={64} />
+                      <input
+                        className="input input--mono"
+                        value={state.version}
+                        onChange={(e) => set('version', e.target.value)}
+                        maxLength={64}
+                      />
                     </Field>
                   </div>
                   <div className="field-row">
@@ -348,7 +399,10 @@ export function SoftwareFormPage() {
                 <section className="form-section">
                   <div className="form-section__title">Licence</div>
                   <div className="field-row field-row--3">
-                    <Field label="Nombre de postes" hint="Vide ou « illimité » pour une licence site">
+                    <Field
+                      label="Nombre de postes"
+                      hint="Vide ou « illimité » pour une licence site"
+                    >
                       <div className="recurrence-inputs">
                         <input
                           type="number"
@@ -370,14 +424,26 @@ export function SoftwareFormPage() {
                       </div>
                     </Field>
                     <Field label="Date d’achat">
-                      <DateInput value={state.purchaseDate} onChange={(e) => set('purchaseDate', e.target.value)} />
+                      <DateInput
+                        value={state.purchaseDate}
+                        onChange={(e) => set('purchaseDate', e.target.value)}
+                      />
                     </Field>
-                    <Field label="Échéance / renouvellement" hint="Vide pour une licence perpétuelle sans support">
-                      <DateInput value={state.expiryDate} onChange={(e) => set('expiryDate', e.target.value)} />
+                    <Field
+                      label="Échéance / renouvellement"
+                      hint="Vide pour une licence perpétuelle sans support"
+                    >
+                      <DateInput
+                        value={state.expiryDate}
+                        onChange={(e) => set('expiryDate', e.target.value)}
+                      />
                     </Field>
                   </div>
                   <div className="field-row field-row--3">
-                    <Field label="Récurrence de renouvellement" hint="Durée du contrat, ex. tous les 1 an ou 3 ans">
+                    <Field
+                      label="Récurrence de renouvellement"
+                      hint="Durée du contrat, ex. tous les 1 an ou 3 ans"
+                    >
                       <div className="recurrence-inputs">
                         <input
                           type="number"
@@ -395,7 +461,10 @@ export function SoftwareFormPage() {
                         />
                       </div>
                     </Field>
-                    <Field label="Renouvellement" hint="Coché : le fournisseur renouvelle seul à l’échéance">
+                    <Field
+                      label="Renouvellement"
+                      hint="Coché : le fournisseur renouvelle seul à l’échéance"
+                    >
                       <label className="checkbox" style={{ minHeight: 38 }}>
                         <input
                           type="checkbox"
@@ -406,7 +475,10 @@ export function SoftwareFormPage() {
                       </label>
                     </Field>
                   </div>
-                  <Field label="Clé de licence" hint="Visible par tous les lecteurs d’actifs logiciels">
+                  <Field
+                    label="Clé de licence"
+                    hint="Visible par tous les lecteurs d’actifs logiciels"
+                  >
                     <div className="recurrence-inputs">
                       <input
                         className="input input--mono"
@@ -417,7 +489,11 @@ export function SoftwareFormPage() {
                         autoComplete="off"
                       />
                       {isEdit && state.licenseKey && (
-                        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setShowKey((v) => !v)}>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => setShowKey((v) => !v)}
+                        >
                           {showKey ? 'Masquer' : 'Afficher'}
                         </button>
                       )}
@@ -428,7 +504,10 @@ export function SoftwareFormPage() {
                 <section className="form-section">
                   <div className="form-section__title">Coût et achat</div>
                   <div className="field-row field-row--3">
-                    <Field label="Prix (CAD)" hint="Par période de facturation. Les prix propres à un poste s’ajoutent dans l’onglet Attributions.">
+                    <Field
+                      label="Prix (CAD)"
+                      hint="Par période de facturation. Les prix propres à un poste s’ajoutent dans l’onglet Attributions."
+                    >
                       <input
                         className="input"
                         inputMode="decimal"
@@ -446,12 +525,22 @@ export function SoftwareFormPage() {
                       />
                     </Field>
                     <Field label="Fournisseur">
-                      <input className="input" value={state.supplier} onChange={(e) => set('supplier', e.target.value)} maxLength={128} />
+                      <input
+                        className="input"
+                        value={state.supplier}
+                        onChange={(e) => set('supplier', e.target.value)}
+                        maxLength={128}
+                      />
                     </Field>
                   </div>
                   <div className="field-row">
                     <Field label="Numéro de facture Prextra">
-                      <input className="input" value={state.prextraInvoice} onChange={(e) => set('prextraInvoice', e.target.value)} maxLength={64} />
+                      <input
+                        className="input"
+                        value={state.prextraInvoice}
+                        onChange={(e) => set('prextraInvoice', e.target.value)}
+                        maxLength={64}
+                      />
                     </Field>
                   </div>
                 </section>
@@ -469,7 +558,13 @@ export function SoftwareFormPage() {
                     </Field>
                     {state.ownerType === 'EMPLOYEE' && (
                       <Field label="Employé" required>
-                        <input className="input" value={state.ownerEmployee} onChange={(e) => set('ownerEmployee', e.target.value)} required maxLength={128} />
+                        <input
+                          className="input"
+                          value={state.ownerEmployee}
+                          onChange={(e) => set('ownerEmployee', e.target.value)}
+                          required
+                          maxLength={128}
+                        />
                       </Field>
                     )}
                     {state.ownerType === 'SECTOR' && (
@@ -485,13 +580,24 @@ export function SoftwareFormPage() {
                     )}
                   </div>
                   <Field label="Notes">
-                    <textarea className="textarea" rows={3} value={state.notes} onChange={(e) => set('notes', e.target.value)} maxLength={4000} />
+                    <textarea
+                      className="textarea"
+                      rows={3}
+                      value={state.notes}
+                      onChange={(e) => set('notes', e.target.value)}
+                      maxLength={4000}
+                    />
                   </Field>
                 </section>
               </fieldset>
 
               <div className="form-actions">
-                <button type="button" className="btn btn--ghost" onClick={() => navigate('/software')} disabled={saving}>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => navigate('/software')}
+                  disabled={saving}
+                >
                   {readOnly ? 'Retour' : 'Annuler'}
                 </button>
                 {!readOnly && (

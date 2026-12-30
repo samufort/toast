@@ -7,8 +7,10 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { listAssetTypes } from '@/shared/api/api';
+
 import type { AssetType } from '@abritek/toast-shared';
+
+import { listAssetTypes } from '@/shared/api/api';
 
 type Status = 'idle' | 'loading' | 'loaded' | 'error';
 
@@ -64,7 +66,5 @@ export function AssetTypesProvider({ children }: { children: ReactNode }) {
     };
   }, [types, status, error, refresh]);
 
-  return (
-    <AssetTypesContext.Provider value={value}>{children}</AssetTypesContext.Provider>
-  );
+  return <AssetTypesContext.Provider value={value}>{children}</AssetTypesContext.Provider>;
 }

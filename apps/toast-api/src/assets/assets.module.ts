@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
-import { AssetsController } from './ui/http/assets.controller';
+
 import { AssetsService } from './application/assets.service';
+import { AssetsController } from './ui/http/assets.controller';
 
 @Module({
   controllers: [AssetsController],

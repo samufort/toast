@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+
 import { createAssetType } from '@/shared/api/api';
-import { Field } from '@/shared/ui/Field';
-import { useAssetTypes } from './asset-types-context';
 import { usePageTitle } from '@/shared/hooks';
+import { Field } from '@/shared/ui/Field';
+
+import { useAssetTypes } from './asset-types-context';
 
 export function AdminAssetTypesPage() {
   const { types, status, error: typesError, refresh } = useAssetTypes();
@@ -17,22 +19,20 @@ export function AdminAssetTypesPage() {
         <div className="page-header__title">
           <h1>Types d’actifs</h1>
           <p>
-            Créer et organiser les types d’actifs physiques. Cliquez sur un type pour
-            modifier ses paramètres et ses champs personnalisés.
+            Créer et organiser les types d’actifs physiques. Cliquez sur un type pour modifier ses
+            paramètres et ses champs personnalisés.
           </p>
         </div>
       </div>
 
-      {(error || typesError) && (
-        <div className="banner banner--error">{error ?? typesError}</div>
-      )}
+      {(error || typesError) && <div className="banner banner--error">{error ?? typesError}</div>}
 
       <div className="card">
         <NewTypeForm
           existingLabels={new Set(types.map((t) => t.label.toLowerCase()))}
           onCreated={async (newId) => {
             await refresh();
-            navigate(`/admin/asset-types/${newId}`);
+            void navigate(`/admin/asset-types/${newId}`);
           }}
           onError={setError}
         />
@@ -57,10 +57,7 @@ export function AdminAssetTypesPage() {
               </thead>
               <tbody>
                 {types.map((type) => (
-                  <tr
-                    key={type.id}
-                    onClick={() => navigate(`/admin/asset-types/${type.id}`)}
-                  >
+                  <tr key={type.id} onClick={() => navigate(`/admin/asset-types/${type.id}`)}>
                     <td>{type.order}</td>
                     <td>{type.label}</td>
                   </tr>

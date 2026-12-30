@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+
 import { SoftwareService } from '../../application/software.service';
 
 /**
@@ -26,7 +27,10 @@ export class RenewalCron implements OnApplicationBootstrap {
       const n = await this.software.rollAutoRenewals();
       if (n > 0) this.log.log(`${n} licence(s) renouvelée(s) automatiquement (${trigger}).`);
     } catch (e) {
-      this.log.error(`Échec du renouvellement automatique (${trigger})`, e instanceof Error ? e.stack : String(e));
+      this.log.error(
+        `Échec du renouvellement automatique (${trigger})`,
+        e instanceof Error ? e.stack : String(e),
+      );
     }
   }
 }

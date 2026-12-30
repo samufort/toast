@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { listSoftwareForAsset } from '@/shared/api/api';
-import { LICENSE_TYPE_LABEL, SOFTWARE_CATEGORY_LABEL, formatDate } from '@/shared/labels';
-import { ExpiryBadge } from './ExpiryBadge';
+
 import type { DeviceSoftware } from '@abritek/toast-shared';
+
+import { listSoftwareForAsset } from '@/shared/api/api';
+import { formatDate, LICENSE_TYPE_LABEL, SOFTWARE_CATEGORY_LABEL } from '@/shared/labels';
+
+import { ExpiryBadge } from './ExpiryBadge';
 
 /** Read-only list of the software registered on one device. Managed from the software side. */
 export function AssetSoftwareCard({ assetId }: { assetId: string }) {
@@ -28,7 +31,8 @@ export function AssetSoftwareCard({ assetId }: { assetId: string }) {
       )}
       {items && items.length === 0 && (
         <p className="muted">
-          Aucun logiciel attribué à cet appareil. Les attributions se gèrent depuis la fiche du logiciel.
+          Aucun logiciel attribué à cet appareil. Les attributions se gèrent depuis la fiche du
+          logiciel.
         </p>
       )}
       {items && items.length > 0 && (
@@ -58,7 +62,9 @@ export function AssetSoftwareCard({ assetId }: { assetId: string }) {
                   <td>{i.assigneeName ?? <span className="muted">Appareil</span>}</td>
                   <td>
                     {LICENSE_TYPE_LABEL[i.softwareAsset.licenseType]}
-                    <div className="muted table__sub">{SOFTWARE_CATEGORY_LABEL[i.softwareAsset.category]}</div>
+                    <div className="muted table__sub">
+                      {SOFTWARE_CATEGORY_LABEL[i.softwareAsset.category]}
+                    </div>
                   </td>
                   <td>
                     <ExpiryBadge expiryDate={i.softwareAsset.expiryDate} />

@@ -1,4 +1,26 @@
-import { ASSET_FIELD_KINDS, type AssetDiffValue, type AssetFieldKind, type AssetHistoryAction, type AssetTaskStatus, type AssetType, type AssetTypeFieldDef, BILLING_PERIODS, type BillingPeriod, LICENSE_TYPES, type LicenseType, OWNER_TYPES, type OwnerType, type Permission, RECURRENCE_UNITS, type RecurrenceUnit, SECTORS, SOFTWARE_CATEGORIES, type Sector, type SoftwareCategory, type SoftwareHistoryAction } from '@abritek/toast-shared';
+import {
+  ASSET_FIELD_KINDS,
+  BILLING_PERIODS,
+  LICENSE_TYPES,
+  OWNER_TYPES,
+  RECURRENCE_UNITS,
+  SECTORS,
+  SOFTWARE_CATEGORIES,
+  type AssetDiffValue,
+  type AssetFieldKind,
+  type AssetHistoryAction,
+  type AssetTaskStatus,
+  type AssetType,
+  type AssetTypeFieldDef,
+  type BillingPeriod,
+  type LicenseType,
+  type OwnerType,
+  type Permission,
+  type RecurrenceUnit,
+  type Sector,
+  type SoftwareCategory,
+  type SoftwareHistoryAction,
+} from '@abritek/toast-shared';
 
 export const OWNER_TYPE_LABEL: Record<OwnerType, string> = {
   EMPLOYEE: 'Employé',
@@ -144,10 +166,7 @@ export function formatDueDate(dueDate: string | null): string {
   return formatDate(dueDate);
 }
 
-export function formatRecurrence(
-  interval: number | null,
-  unit: RecurrenceUnit | null,
-): string {
+export function formatRecurrence(interval: number | null, unit: RecurrenceUnit | null): string {
   if (!interval || !unit) return 'Aucune';
   if (interval === 1) {
     // "tous les jours/semaines/mois/ans" reads better than "tous les 1 jour"
@@ -182,10 +201,7 @@ export const ASSET_FIELD_LABEL: Record<string, string> = {
   label: 'Libellé',
 };
 
-export function fieldLabel(
-  field: string,
-  defByKey: Map<string, AssetTypeFieldDef>,
-): string {
+export function fieldLabel(field: string, defByKey: Map<string, AssetTypeFieldDef>): string {
   return ASSET_FIELD_LABEL[field] ?? defByKey.get(field)?.label ?? field;
 }
 
@@ -270,9 +286,7 @@ export const PERMISSION_CATALOGUE: PermissionGroup[] = [
   {
     key: 'asset_types',
     label: 'Types d’actifs',
-    permissions: [
-      { value: 'ASSET_TYPE_MANAGE', label: 'Gestion des types et de leurs champs' },
-    ],
+    permissions: [{ value: 'ASSET_TYPE_MANAGE', label: 'Gestion des types et de leurs champs' }],
   },
   {
     key: 'software_assets',
@@ -323,10 +337,12 @@ export const BILLING_PERIOD_LABEL: Record<BillingPeriod, string> = {
   YEARLY: 'Annuel',
 };
 
-export const SOFTWARE_CATEGORY_OPTIONS: Option<SoftwareCategory>[] = SOFTWARE_CATEGORIES.map((c) => ({
-  value: c,
-  label: SOFTWARE_CATEGORY_LABEL[c],
-}));
+export const SOFTWARE_CATEGORY_OPTIONS: Option<SoftwareCategory>[] = SOFTWARE_CATEGORIES.map(
+  (c) => ({
+    value: c,
+    label: SOFTWARE_CATEGORY_LABEL[c],
+  }),
+);
 export const LICENSE_TYPE_OPTIONS: Option<LicenseType>[] = LICENSE_TYPES.map((l) => ({
   value: l,
   label: LICENSE_TYPE_LABEL[l],
@@ -383,9 +399,13 @@ export const SOFTWARE_FIELD_LABEL: Record<string, string> = {
 
 export function formatSoftwareValue(field: string, value: AssetDiffValue): string {
   if (value === null || value === undefined) return '—';
-  if ((field === 'priceCents' || field === 'seat.priceCents') && typeof value === 'number') return formatPrice(value);
+  if ((field === 'priceCents' || field === 'seat.priceCents') && typeof value === 'number')
+    return formatPrice(value);
   if (
-    (field === 'purchaseDate' || field === 'expiryDate' || field.startsWith('seat.') && field.endsWith('Date') || field === 'seat.installedAt') &&
+    (field === 'purchaseDate' ||
+      field === 'expiryDate' ||
+      (field.startsWith('seat.') && field.endsWith('Date')) ||
+      field === 'seat.installedAt') &&
     typeof value === 'string'
   ) {
     return formatDate(value);
@@ -413,7 +433,11 @@ export function formatSoftwareValue(field: string, value: AssetDiffValue): strin
 }
 
 /** "Tous les 3 ans · renouvellement auto" */
-export function formatLicenceTerm(interval: number | null, unit: RecurrenceUnit | null, autoRenew: boolean): string {
+export function formatLicenceTerm(
+  interval: number | null,
+  unit: RecurrenceUnit | null,
+  autoRenew: boolean,
+): string {
   const term = interval && unit ? formatRecurrence(interval, unit) : null;
   if (!term && !autoRenew) return '—';
   return [term, autoRenew ? 'renouvellement auto' : null].filter(Boolean).join(' · ');

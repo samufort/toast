@@ -7,8 +7,10 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { listTeams } from '@/shared/api/api';
+
 import type { Team } from '@abritek/toast-shared';
+
+import { listTeams } from '@/shared/api/api';
 
 type Status = 'idle' | 'loading' | 'loaded' | 'error';
 

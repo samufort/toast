@@ -1,9 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { createTeam, deleteTeam, updateTeam } from '@/shared/api/api';
-import { useTeams } from './teams-context';
-import { useConfirm } from '@/shared/ui/confirm-context';
-import { usePageTitle } from '@/shared/hooks';
+
 import type { Team } from '@abritek/toast-shared';
+
+import { createTeam, deleteTeam, updateTeam } from '@/shared/api/api';
+import { usePageTitle } from '@/shared/hooks';
+import { useConfirm } from '@/shared/ui/confirm-context';
+
+import { useTeams } from './teams-context';
 
 export function AdminTeamsPage() {
   const { teams, status, error: teamsError, refresh } = useTeams();
@@ -39,15 +42,13 @@ export function AdminTeamsPage() {
         <div className="page-header__title">
           <h1>Équipes</h1>
           <p>
-            Gérer les équipes responsables des tâches sur les actifs. Une équipe
-            référencée par un modèle ou une tâche active ne peut pas être supprimée.
+            Gérer les équipes responsables des tâches sur les actifs. Une équipe référencée par un
+            modèle ou une tâche active ne peut pas être supprimée.
           </p>
         </div>
       </div>
 
-      {(error || teamsError) && (
-        <div className="banner banner--error">{error ?? teamsError}</div>
-      )}
+      {(error || teamsError) && <div className="banner banner--error">{error ?? teamsError}</div>}
 
       <div className="card">
         <div className="card__body">
@@ -187,4 +188,3 @@ function TeamRow({
     </tr>
   );
 }
-

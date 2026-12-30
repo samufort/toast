@@ -1,4 +1,11 @@
-import { Children, cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from 'react';
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useId,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 
 type FieldProps = {
   label: string;
@@ -30,7 +37,11 @@ export function Field({ label, required, hint, error, children }: FieldProps) {
   let child: ReactNode = children;
   let controlId: string | undefined;
   const only = Children.count(children) === 1 ? Children.only(children) : null;
-  if (only && isValidElement<{ id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }>(only) && canReceiveId(only)) {
+  if (
+    only &&
+    isValidElement<{ id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }>(only) &&
+    canReceiveId(only)
+  ) {
     controlId = only.props.id ?? autoId;
     const describedBy = [error ? errorId : hint ? hintId : null, only.props['aria-describedby']]
       .filter(Boolean)
@@ -44,7 +55,10 @@ export function Field({ label, required, hint, error, children }: FieldProps) {
 
   return (
     <div className={`field ${error ? 'field--invalid' : ''}`}>
-      <label className={`field__label ${required ? 'field__label--required' : ''}`} htmlFor={controlId}>
+      <label
+        className={`field__label ${required ? 'field__label--required' : ''}`}
+        htmlFor={controlId}
+      >
         {label}
       </label>
       {child}

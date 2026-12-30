@@ -1,8 +1,11 @@
+import { EventType, type AuthenticationResult } from '@azure/msal-browser';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { EventType, type AuthenticationResult } from '@azure/msal-browser';
-import { App } from './app/App';
+
 import { isMsalConfigured, msalInstance } from '@/features/auth';
+
+import { App } from './app/App';
+
 import './app/index.css';
 
 async function bootstrap() {

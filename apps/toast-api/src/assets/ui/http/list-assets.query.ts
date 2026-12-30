@@ -1,19 +1,12 @@
-import { Transform, Type } from 'class-transformer';
-import {
-  IsBoolean,
-  IsEnum,
-  IsInt,
-  IsOptional,
-  IsString,
-  IsUUID,
-  Max,
-  Min,
-} from 'class-validator';
 import { OwnerType, Sector } from '@prisma/client';
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+
 import type { ListFilters } from '@abritek/toast-shared';
 
 export class ListAssetsQuery implements ListFilters {
-  @IsOptional() @IsUUID()
+  @IsOptional()
+  @IsUUID()
   typeId?: string;
 
   @IsOptional()
@@ -25,18 +18,28 @@ export class ListAssetsQuery implements ListFilters {
   @IsBoolean()
   active?: boolean;
 
-  @IsOptional() @IsEnum(OwnerType)
+  @IsOptional()
+  @IsEnum(OwnerType)
   ownerType?: OwnerType;
 
-  @IsOptional() @IsEnum(Sector)
+  @IsOptional()
+  @IsEnum(Sector)
   sector?: Sector;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
   search?: string;
 
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1)
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
   page?: number;
 
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200)
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
   pageSize?: number;
 }

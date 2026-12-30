@@ -1,29 +1,36 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+
+import type {
+  AssetPayload,
+  AssetTypeFieldDef,
+  CustomFields,
+  CustomFieldValue,
+  OwnerType,
+  PhysicalAsset,
+  Sector,
+} from '@abritek/toast-shared';
+
+import { useAssetTypes } from '@/features/asset-types';
+import { AssetAttachmentsCard } from '@/features/attachments';
+import { useAuth } from '@/features/auth';
+import { AssetSoftwareCard } from '@/features/software';
+import { AssetTasksCard } from '@/features/tasks';
 import {
+  attachmentsPath,
   createAsset,
   getAsset,
   listFieldDefs,
   updateAsset,
 } from '@/shared/api/api';
-import {
-  OWNER_TYPE_OPTIONS,
-  SECTOR_OPTIONS,
-  typeOptions,
-} from '@/shared/labels';
-import { Field } from '@/shared/ui/Field';
+import { usePageTitle } from '@/shared/hooks';
+import { OWNER_TYPE_OPTIONS, SECTOR_OPTIONS, typeOptions } from '@/shared/labels';
 import { Combobox } from '@/shared/ui/Combobox';
 import { DateInput } from '@/shared/ui/DateInput';
-import { AssetHistoryPanel } from './AssetHistoryPanel';
-import { AssetTasksCard } from '@/features/tasks';
-import { AssetAttachmentsCard } from '@/features/attachments';
-import { AssetSoftwareCard } from '@/features/software';
-import { attachmentsPath } from '@/shared/api/api';
-import { useAuth } from '@/features/auth';
-import { useAssetTypes } from '@/features/asset-types';
+import { Field } from '@/shared/ui/Field';
 import { useToast } from '@/shared/ui/toast-context';
-import { usePageTitle } from '@/shared/hooks';
-import type { AssetPayload, AssetTypeFieldDef, CustomFieldValue, CustomFields, OwnerType, PhysicalAsset, Sector } from '@abritek/toast-shared';
+
+import { AssetHistoryPanel } from './AssetHistoryPanel';
 
 type FormState = {
   identifier: string;
@@ -116,10 +123,7 @@ function inputsToCustomFields(
   return out;
 }
 
-function toPayload(
-  s: FormState,
-  defs: AssetTypeFieldDef[],
-): AssetPayload {
+function toPayload(s: FormState, defs: AssetTypeFieldDef[]): AssetPayload {
   const priceCents = Math.round(parseFloat(s.priceInput.replace(',', '.')) * 100);
   return {
     identifier: s.identifier.trim(),
@@ -131,7 +135,7 @@ function toPayload(
     priceCents,
     ownerType: s.ownerType,
     ownerEmployee: s.ownerType === 'EMPLOYEE' ? s.ownerEmployee.trim() || null : null,
-    ownerSector: s.ownerType === 'SECTOR' ? (s.ownerSector || null) : null,
+    ownerSector: s.ownerType === 'SECTOR' ? s.ownerSector || null : null,
     warrantyEndDate: s.warrantyEndDate || null,
     prextraInvoice: s.prextraInvoice.trim() || null,
     serialNumber: s.serialNumber.trim() || null,
@@ -217,7 +221,7 @@ export function AssetFormPage() {
         await createAsset(payload);
         toast.success(`Actif ${payload.identifier} créé.`);
       }
-      navigate('/assets');
+      void navigate('/assets');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -244,7 +248,13 @@ export function AssetFormPage() {
     <>
       <div className="page-header">
         <div className="page-header__title">
-          <h1>{isEdit ? (readOnly ? state.identifier || 'Actif' : 'Modifier l’actif') : 'Nouvel actif'}</h1>
+          <h1>
+            {isEdit
+              ? readOnly
+                ? state.identifier || 'Actif'
+                : 'Modifier l’actif'
+              : 'Nouvel actif'}
+          </h1>
           <p>
             {isEdit
               ? readOnly
@@ -310,201 +320,201 @@ export function AssetFormPage() {
       )}
 
       {(!isEdit || tab === 'info') && (
-      <form onSubmit={onSubmit}>
-        <div className="card">
-          <div className="card__body">
-           <fieldset disabled={readOnly} className="fieldset-plain">
-            <section className="form-section">
-              <div className="form-section__title">Identification</div>
-              <div className="field-row">
-                <Field label="Identifiant (étiquette)" required>
-                  <input
-                    className="input input--mono"
-                    value={state.identifier}
-                    onChange={(e) => set('identifier', e.target.value)}
-                    required
-                    maxLength={64}
-                  />
-                </Field>
-                <Field label="Type d’item" required>
-                  <Combobox<string>
-                    value={state.typeId}
-                    onChange={(v) => v && set('typeId', v)}
-                    options={typeOpts}
-                    placeholder="Choisir un type…"
-                    required
-                  />
-                </Field>
-              </div>
-              <div className="field-row">
-                <Field label="Marque" required>
-                  <input
-                    className="input"
-                    value={state.brand}
-                    onChange={(e) => set('brand', e.target.value)}
-                    required
-                  />
-                </Field>
-                <Field label="Modèle" required>
-                  <input
-                    className="input"
-                    value={state.model}
-                    onChange={(e) => set('model', e.target.value)}
-                    required
-                  />
-                </Field>
-              </div>
-            </section>
-
-            <section className="form-section">
-              <div className="form-section__title">Achat</div>
-              <div className="field-row--3 field-row">
-                <Field label="Date d’achat" required>
-                  <DateInput
-                    value={state.purchaseDate}
-                    onChange={(e) => set('purchaseDate', e.target.value)}
-                    required
-                  />
-                </Field>
-                <Field label="Fournisseur" required>
-                  <input
-                    className="input"
-                    value={state.supplier}
-                    onChange={(e) => set('supplier', e.target.value)}
-                    required
-                  />
-                </Field>
-                <Field label="Prix (CAD)" required>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="input"
-                    value={state.priceInput}
-                    onChange={(e) => set('priceInput', e.target.value)}
-                    required
-                  />
-                </Field>
-              </div>
-            </section>
-
-            <section className="form-section">
-              <div className="form-section__title">Propriétaire</div>
-              <div className="field-row">
-                <Field label="Type de propriétaire" required>
-                  <Combobox<OwnerType>
-                    value={state.ownerType}
-                    onChange={(v) => v && set('ownerType', v)}
-                    options={OWNER_TYPE_OPTIONS}
-                    placeholder="Choisir un type de propriétaire…"
-                    required
-                  />
-                </Field>
-                {state.ownerType === 'EMPLOYEE' ? (
-                  <Field
-                    label="Employé"
-                    required
-                    hint="La liste d’employés viendra remplacer ce champ texte."
-                  >
-                    <input
-                      className="input"
-                      value={state.ownerEmployee}
-                      onChange={(e) => set('ownerEmployee', e.target.value)}
-                      required
-                    />
-                  </Field>
-                ) : (
-                  <Field label="Secteur" required>
-                    <Combobox<Sector>
-                      value={state.ownerSector}
-                      onChange={(v) => set('ownerSector', v)}
-                      options={SECTOR_OPTIONS}
-                      placeholder="Choisir un secteur…"
-                      required
-                    />
-                  </Field>
-                )}
-              </div>
-            </section>
-
-            {sortedDefs.length > 0 && (
-              <section className="form-section">
-                <div className="form-section__title">Champs personnalisés</div>
-                {defsLoading ? (
-                  <div className="empty">
-                    <span className="spinner" />
-                  </div>
-                ) : (
+        <form onSubmit={onSubmit}>
+          <div className="card">
+            <div className="card__body">
+              <fieldset disabled={readOnly} className="fieldset-plain">
+                <section className="form-section">
+                  <div className="form-section__title">Identification</div>
                   <div className="field-row">
-                    {sortedDefs.map((def) => (
-                      <CustomFieldInput
-                        key={def.id}
-                        def={def}
-                        value={state.customInputs[def.key]}
-                        onChange={(v) => setCustom(def.key, v)}
+                    <Field label="Identifiant (étiquette)" required>
+                      <input
+                        className="input input--mono"
+                        value={state.identifier}
+                        onChange={(e) => set('identifier', e.target.value)}
+                        required
+                        maxLength={64}
                       />
-                    ))}
+                    </Field>
+                    <Field label="Type d’item" required>
+                      <Combobox<string>
+                        value={state.typeId}
+                        onChange={(v) => v && set('typeId', v)}
+                        options={typeOpts}
+                        placeholder="Choisir un type…"
+                        required
+                      />
+                    </Field>
+                  </div>
+                  <div className="field-row">
+                    <Field label="Marque" required>
+                      <input
+                        className="input"
+                        value={state.brand}
+                        onChange={(e) => set('brand', e.target.value)}
+                        required
+                      />
+                    </Field>
+                    <Field label="Modèle" required>
+                      <input
+                        className="input"
+                        value={state.model}
+                        onChange={(e) => set('model', e.target.value)}
+                        required
+                      />
+                    </Field>
+                  </div>
+                </section>
+
+                <section className="form-section">
+                  <div className="form-section__title">Achat</div>
+                  <div className="field-row--3 field-row">
+                    <Field label="Date d’achat" required>
+                      <DateInput
+                        value={state.purchaseDate}
+                        onChange={(e) => set('purchaseDate', e.target.value)}
+                        required
+                      />
+                    </Field>
+                    <Field label="Fournisseur" required>
+                      <input
+                        className="input"
+                        value={state.supplier}
+                        onChange={(e) => set('supplier', e.target.value)}
+                        required
+                      />
+                    </Field>
+                    <Field label="Prix (CAD)" required>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="input"
+                        value={state.priceInput}
+                        onChange={(e) => set('priceInput', e.target.value)}
+                        required
+                      />
+                    </Field>
+                  </div>
+                </section>
+
+                <section className="form-section">
+                  <div className="form-section__title">Propriétaire</div>
+                  <div className="field-row">
+                    <Field label="Type de propriétaire" required>
+                      <Combobox<OwnerType>
+                        value={state.ownerType}
+                        onChange={(v) => v && set('ownerType', v)}
+                        options={OWNER_TYPE_OPTIONS}
+                        placeholder="Choisir un type de propriétaire…"
+                        required
+                      />
+                    </Field>
+                    {state.ownerType === 'EMPLOYEE' ? (
+                      <Field
+                        label="Employé"
+                        required
+                        hint="La liste d’employés viendra remplacer ce champ texte."
+                      >
+                        <input
+                          className="input"
+                          value={state.ownerEmployee}
+                          onChange={(e) => set('ownerEmployee', e.target.value)}
+                          required
+                        />
+                      </Field>
+                    ) : (
+                      <Field label="Secteur" required>
+                        <Combobox<Sector>
+                          value={state.ownerSector}
+                          onChange={(v) => set('ownerSector', v)}
+                          options={SECTOR_OPTIONS}
+                          placeholder="Choisir un secteur…"
+                          required
+                        />
+                      </Field>
+                    )}
+                  </div>
+                </section>
+
+                {sortedDefs.length > 0 && (
+                  <section className="form-section">
+                    <div className="form-section__title">Champs personnalisés</div>
+                    {defsLoading ? (
+                      <div className="empty">
+                        <span className="spinner" />
+                      </div>
+                    ) : (
+                      <div className="field-row">
+                        {sortedDefs.map((def) => (
+                          <CustomFieldInput
+                            key={def.id}
+                            def={def}
+                            value={state.customInputs[def.key]}
+                            onChange={(v) => setCustom(def.key, v)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                <section className="form-section">
+                  <div className="form-section__title">Informations facultatives</div>
+                  <div className="field-row">
+                    <Field label="Date de fin de garantie">
+                      <DateInput
+                        value={state.warrantyEndDate}
+                        onChange={(e) => set('warrantyEndDate', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Numéro de facture Prextra">
+                      <input
+                        className="input"
+                        value={state.prextraInvoice}
+                        onChange={(e) => set('prextraInvoice', e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                  <div className="field-row">
+                    <Field label="Numéro de série">
+                      <input
+                        className="input input--mono"
+                        value={state.serialNumber}
+                        onChange={(e) => set('serialNumber', e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Libellé" hint="Nom parlant, ex. « Hyperviseur principal »">
+                      <input
+                        className="input"
+                        value={state.label}
+                        onChange={(e) => set('label', e.target.value)}
+                      />
+                    </Field>
+                  </div>
+                </section>
+              </fieldset>
+
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => navigate('/assets')}
+                  disabled={saving}
+                >
+                  {readOnly ? 'Retour à la liste' : 'Annuler'}
+                </button>
+                {!readOnly && (
+                  <div className="form-actions__right">
+                    <button type="submit" className="btn btn--primary" disabled={saving}>
+                      {saving ? 'Enregistrement…' : isEdit ? 'Enregistrer' : 'Créer l’actif'}
+                    </button>
                   </div>
                 )}
-              </section>
-            )}
-
-            <section className="form-section">
-              <div className="form-section__title">Informations facultatives</div>
-              <div className="field-row">
-                <Field label="Date de fin de garantie">
-                  <DateInput
-                    value={state.warrantyEndDate}
-                    onChange={(e) => set('warrantyEndDate', e.target.value)}
-                  />
-                </Field>
-                <Field label="Numéro de facture Prextra">
-                  <input
-                    className="input"
-                    value={state.prextraInvoice}
-                    onChange={(e) => set('prextraInvoice', e.target.value)}
-                  />
-                </Field>
               </div>
-              <div className="field-row">
-                <Field label="Numéro de série">
-                  <input
-                    className="input input--mono"
-                    value={state.serialNumber}
-                    onChange={(e) => set('serialNumber', e.target.value)}
-                  />
-                </Field>
-                <Field label="Libellé" hint="Nom parlant, ex. « Hyperviseur principal »">
-                  <input
-                    className="input"
-                    value={state.label}
-                    onChange={(e) => set('label', e.target.value)}
-                  />
-                </Field>
-              </div>
-            </section>
-           </fieldset>
-
-            <div className="form-actions">
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => navigate('/assets')}
-                disabled={saving}
-              >
-                {readOnly ? 'Retour à la liste' : 'Annuler'}
-              </button>
-              {!readOnly && (
-                <div className="form-actions__right">
-                  <button type="submit" className="btn btn--primary" disabled={saving}>
-                    {saving ? 'Enregistrement…' : isEdit ? 'Enregistrer' : 'Créer l’actif'}
-                  </button>
-                </div>
-              )}
             </div>
           </div>
-        </div>
-      </form>
+        </form>
       )}
 
       {isEdit && tab === 'tasks' && id && state.typeId && (

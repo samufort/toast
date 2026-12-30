@@ -1,13 +1,19 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
+
+import type { AuthUser } from '@abritek/toast-shared';
+
 import { CurrentUser } from '../../../shared/ui/http/current-user.decorator';
 import { DashboardService } from '../../application/dashboard.service';
-import type { AuthUser } from '@abritek/toast-shared';
 
 class DashboardQuery {
   /** Trend window in months (3–24). */
-  @IsOptional() @Type(() => Number) @IsInt() @Min(3) @Max(24)
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(3)
+  @Max(24)
   months?: number;
 }
 

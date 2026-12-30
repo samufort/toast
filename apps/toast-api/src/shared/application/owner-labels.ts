@@ -2,7 +2,7 @@ import { OwnerType, Sector } from '@prisma/client';
 
 /**
  * French labels used by the CSV export. Mirror of OWNER_TYPE_LABEL /
- * SECTOR_LABEL in apps/web/src/lib/labels.ts — keep both in sync when a
+ * SECTOR_LABEL in apps/toast-web/src/shared/labels.ts — keep both in sync when a
  * sector is added or renamed.
  */
 export const OWNER_TYPE_LABEL: Record<OwnerType, string> = {

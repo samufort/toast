@@ -1,3 +1,5 @@
+import { BrowserAuthError, InteractionRequiredAuthError } from '@azure/msal-browser';
+import { MsalProvider, useMsal } from '@azure/msal-react';
 import {
   createContext,
   useCallback,
@@ -8,22 +10,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { MsalProvider, useMsal } from '@azure/msal-react';
-import {
-  BrowserAuthError,
-  InteractionRequiredAuthError,
-} from '@azure/msal-browser';
-import { API_SCOPE, isMsalConfigured, msalInstance } from './msalConfig';
-import { ApiError, getMe, setAccessTokenGetter } from '@/shared/api/api';
-import { type AuthUser, type Permission, hasPermission } from '@abritek/toast-shared';
 
-type Status =
-  | 'initializing'
-  | 'unauthenticated'
-  | 'admitting'
-  | 'admitted'
-  | 'rejected'
-  | 'error';
+import { hasPermission, type AuthUser, type Permission } from '@abritek/toast-shared';
+
+import { ApiError, getMe, setAccessTokenGetter } from '@/shared/api/api';
+
+import { API_SCOPE, isMsalConfigured, msalInstance } from './msalConfig';
+
+type Status = 'initializing' | 'unauthenticated' | 'admitting' | 'admitted' | 'rejected' | 'error';
 
 type AuthContextValue = {
   status: Status;
@@ -46,7 +40,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
  */
 function authErrorMessage(e: unknown): string {
   if (e instanceof BrowserAuthError && e.errorCode === 'timed_out') {
-    return "La redirection vers Microsoft n’a pas abouti. Vérifiez votre connexion réseau, votre VPN ou les extensions de blocage, puis réessayez.";
+    return 'La redirection vers Microsoft n’a pas abouti. Vérifiez votre connexion réseau, votre VPN ou les extensions de blocage, puis réessayez.';
   }
   return (e as Error).message;
 }

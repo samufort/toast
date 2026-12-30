@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
-import { useAuth } from './AuthProvider';
+
 import type { Permission } from '@abritek/toast-shared';
+
+import { useAuth } from './AuthProvider';
 
 function Forbidden({ message }: { message: string }) {
   return (

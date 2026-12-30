@@ -1,3 +1,4 @@
+import { AssetTaskStatus } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -11,7 +12,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { AssetTaskStatus } from '@prisma/client';
+
 import type { TaskListFilters } from '@abritek/toast-shared';
 
 export class ListAssetTasksQuery implements TaskListFilters {

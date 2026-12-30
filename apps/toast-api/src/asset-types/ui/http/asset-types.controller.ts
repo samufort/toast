@@ -10,6 +10,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { Permission } from '@prisma/client';
+
 import { RequirePermission } from '../../../shared/ui/http/permissions.decorator';
 import { AssetTypesService } from '../../application/asset-types.service';
 import { CreateAssetTypeBody } from './create-asset-type.body';
@@ -40,10 +41,7 @@ export class AssetTypesController {
 
   @Patch(':id')
   @RequirePermission(Permission.ASSET_TYPE_MANAGE)
-  updateType(
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() dto: UpdateAssetTypeBody,
-  ) {
+  updateType(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateAssetTypeBody) {
     return this.svc.updateType(id, dto);
   }
 
@@ -70,10 +68,7 @@ export class AssetTypesController {
 
   @Patch('fields/:id')
   @RequirePermission(Permission.ASSET_TYPE_MANAGE)
-  updateField(
-    @Param('id', new ParseUUIDPipe()) id: string,
-    @Body() dto: UpdateFieldDefBody,
-  ) {
+  updateField(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: UpdateFieldDefBody) {
     return this.svc.updateField(id, dto);
   }
 

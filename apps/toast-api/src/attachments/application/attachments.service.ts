@@ -1,17 +1,17 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { AssetHistoryAction, Prisma, SoftwareHistoryAction } from '@prisma/client';
+
+import type { AuthUser } from '@abritek/toast-shared';
+
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
 import { FileStorage, type UploadedFile } from './ports/file-storage.port';
-import type { AuthUser } from '@abritek/toast-shared';
 
 const ATTACHMENT_INCLUDE = {
   uploadedBy: { select: { id: true, email: true, displayName: true } },
 } satisfies Prisma.AssetAttachmentInclude;
 
 /** Which record the attachment hangs off. Exactly one id is set on the row. */
-export type AttachmentOwner =
-  | { kind: 'physical'; id: string }
-  | { kind: 'software'; id: string };
+export type AttachmentOwner = { kind: 'physical'; id: string } | { kind: 'software'; id: string };
 
 @Injectable()
 export class AttachmentsService {
@@ -60,7 +60,11 @@ export class AttachmentsService {
   }
 
   /** DB row + audit first (transactional), then best-effort file removal. */
-  async remove(owner: AttachmentOwner, attachmentId: string, actor: AuthUser): Promise<{ id: string }> {
+  async remove(
+    owner: AttachmentOwner,
+    attachmentId: string,
+    actor: AuthUser,
+  ): Promise<{ id: string }> {
     const row = await this.get(owner, attachmentId);
     await this.prisma.$transaction(async (tx) => {
       await tx.assetAttachment.delete({ where: { id: row.id } });
@@ -86,13 +90,18 @@ export class AttachmentsService {
     fileName: string,
   ) {
     const changes =
-      what === 'ADDED' ? { fileName: { from: null, to: fileName } } : { fileName: { from: fileName, to: null } };
+      what === 'ADDED'
+        ? { fileName: { from: null, to: fileName } }
+        : { fileName: { from: fileName, to: null } };
     if (owner.kind === 'physical') {
       await tx.assetHistory.create({
         data: {
           assetId: owner.id,
           actorId: actor.id,
-          action: what === 'ADDED' ? AssetHistoryAction.ATTACHMENT_ADDED : AssetHistoryAction.ATTACHMENT_REMOVED,
+          action:
+            what === 'ADDED'
+              ? AssetHistoryAction.ATTACHMENT_ADDED
+              : AssetHistoryAction.ATTACHMENT_REMOVED,
           changes,
         },
       });
@@ -102,7 +111,9 @@ export class AttachmentsService {
           softwareAssetId: owner.id,
           actorId: actor.id,
           action:
-            what === 'ADDED' ? SoftwareHistoryAction.ATTACHMENT_ADDED : SoftwareHistoryAction.ATTACHMENT_REMOVED,
+            what === 'ADDED'
+              ? SoftwareHistoryAction.ATTACHMENT_ADDED
+              : SoftwareHistoryAction.ATTACHMENT_REMOVED,
           changes,
         },
       });
@@ -121,11 +132,19 @@ export class AttachmentsService {
   private async assertOwnerExists(owner: AttachmentOwner): Promise<void> {
     const found =
       owner.kind === 'physical'
-        ? await this.prisma.physicalAsset.findUnique({ where: { id: owner.id }, select: { id: true } })
-        : await this.prisma.softwareAsset.findUnique({ where: { id: owner.id }, select: { id: true } });
+        ? await this.prisma.physicalAsset.findUnique({
+            where: { id: owner.id },
+            select: { id: true },
+          })
+        : await this.prisma.softwareAsset.findUnique({
+            where: { id: owner.id },
+            select: { id: true },
+          });
     if (!found) {
       throw new NotFoundException(
-        owner.kind === 'physical' ? `Actif ${owner.id} introuvable.` : `Actif logiciel ${owner.id} introuvable.`,
+        owner.kind === 'physical'
+          ? `Actif ${owner.id} introuvable.`
+          : `Actif logiciel ${owner.id} introuvable.`,
       );
     }
   }

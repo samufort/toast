@@ -1,8 +1,4 @@
-import {
-  LogLevel,
-  PublicClientApplication,
-  type Configuration,
-} from '@azure/msal-browser';
+import { LogLevel, PublicClientApplication, type Configuration } from '@azure/msal-browser';
 
 const tenantId = import.meta.env.VITE_AZURE_TENANT_ID ?? '';
 const clientId = import.meta.env.VITE_AZURE_CLIENT_ID ?? '';

@@ -1,9 +1,10 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { PassportModule } from '@nestjs/passport';
+
 import { UsersModule } from '../users';
-import { AuthController } from './ui/http/auth.controller';
 import { JwtStrategy } from './infrastructure/jwt.strategy';
+import { AuthController } from './ui/http/auth.controller';
 import { JwtAuthGuard } from './ui/http/jwt-auth.guard';
 import { PermissionsGuard } from './ui/http/permissions.guard';
 

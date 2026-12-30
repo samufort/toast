@@ -1,10 +1,12 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
-import { ExtractJwt, Strategy } from 'passport-jwt';
 import { passportJwtSecret } from 'jwks-rsa';
-import { UsersService } from '../../users';
+import { ExtractJwt, Strategy } from 'passport-jwt';
+
 import type { AuthUser } from '@abritek/toast-shared';
+
+import { UsersService } from '../../users';
 
 type AzurePayload = {
   oid?: string;
@@ -17,7 +19,10 @@ type AzurePayload = {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(config: ConfigService, private readonly users: UsersService) {
+  constructor(
+    config: ConfigService,
+    private readonly users: UsersService,
+  ) {
     const tenantId = config.getOrThrow<string>('AZURE_TENANT_ID');
     const audience = config.getOrThrow<string>('AZURE_API_AUDIENCE');
 
