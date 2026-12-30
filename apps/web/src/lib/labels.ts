@@ -188,6 +188,7 @@ export const ASSET_FIELD_LABEL: Record<string, string> = {
   assignee: 'Assigné à',
   fileName: 'Fichier',
   attachments: 'Fichiers',
+  checklist: 'Actions cochées',
   identifier: 'Identifiant',
   typeId: 'Type',
   brand: 'Marque',

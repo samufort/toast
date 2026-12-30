@@ -12,6 +12,7 @@ import {
 } from '../lib/labels';
 import type {
   AssetTaskStatus,
+  TaskChecklistItem,
   TaskListFilters,
   TaskListItem,
   TaskListResult,
@@ -19,8 +20,10 @@ import type {
 import { ASSET_TASK_STATUSES } from '../lib/types';
 import { Combobox } from '../components/Combobox';
 import { DueBadge } from '../components/DueBadge';
+import { TaskChecklist } from '../components/TaskChecklist';
 import { TaskNotesPanel } from '../components/TaskNotesPanel';
 import { useAuth } from '../auth/AuthProvider';
+import { checklistBlocker, checklistProgress, withChecklistItem } from '../lib/checklist';
 import { useAssetTypes } from '../lib/asset-types-context';
 import { useAssignees } from '../lib/assignees-context';
 import { useTeams } from '../lib/teams-context';
@@ -238,6 +241,15 @@ export function TasksPage() {
     }
   };
 
+  // Merged in place: a refetch per tick would be slow and reorder answers.
+  const onChecklistItemChanged = (taskId: string, item: TaskChecklistItem) =>
+    setData((d) =>
+      d && {
+        ...d,
+        items: d.items.map((t) => (t.id === taskId ? withChecklistItem(t, item) : t)),
+      },
+    );
+
   const total = data?.total ?? 0;
 
   return (
@@ -402,6 +414,7 @@ export function TasksPage() {
                 assigneeOptions={assigneeOptions}
                 onDone={() => onDone(t)}
                 onAssign={(id) => onAssign(t, id)}
+                onChecklistItemChanged={(item) => onChecklistItemChanged(t.id, item)}
                 onNotesChanged={() => setTick((n) => n + 1)}
               />
             )}
@@ -421,6 +434,7 @@ export function TasksPage() {
             assigneeOptions={assigneeOptions}
             onDone={onDone}
             onAssign={onAssign}
+            onChecklistItemChanged={onChecklistItemChanged}
           />
         )}
       </div>
@@ -584,6 +598,7 @@ function TaskDetails({
   assigneeOptions,
   onDone,
   onAssign,
+  onChecklistItemChanged,
   onNotesChanged,
 }: {
   task: TaskListItem;
@@ -598,12 +613,14 @@ function TaskDetails({
   assigneeOptions: { value: string; label: string }[];
   onDone: () => void;
   onAssign: (assigneeId: string | null) => void;
+  onChecklistItemChanged: (item: TaskChecklistItem) => void;
   onNotesChanged: () => void;
 }) {
   // Open the notes by default when the task has some: that's what a technician
   // on site comes here for.
   const noteCount = task._count?.notes ?? 0;
   const [notesOpen, setNotesOpen] = useState(noteCount > 0);
+  const blocker = checklistBlocker(task.checklist);
   return (
     <>
       <div className="task-card__head">
@@ -629,6 +646,7 @@ function TaskDetails({
         <span className="muted">{ASSET_TASK_STATUS_LABEL[task.status]}</span>
       </div>
       {task.description && <p className="task-description">{task.description}</p>}
+      <TaskChecklist task={task} canAct={canAct} onItemChanged={onChecklistItemChanged} />
       <div className="task-card__actions">
         <div className="task-assignee">
           <span className="task-assignee__label">Assigné à</span>
@@ -648,12 +666,13 @@ function TaskDetails({
           <button
             type="button"
             className="btn btn--success btn--sm"
-            disabled={busy}
+            disabled={busy || blocker !== null}
             onClick={onDone}
             title={
-              task.recurrenceInterval
+              blocker ??
+              (task.recurrenceInterval
                 ? 'Enregistre l’exécution et replanifie la prochaine occurrence'
-                : 'Marque la tâche comme effectuée'
+                : 'Marque la tâche comme effectuée')
             }
           >
             {task.recurrenceInterval ? 'Effectuée (replanifier)' : 'Marquer effectuée'}
@@ -696,6 +715,7 @@ function TableView({
   assigneeOptions,
   onDone,
   onAssign,
+  onChecklistItemChanged,
 }: {
   data: TaskListResult | null;
   loading: boolean;
@@ -710,7 +730,9 @@ function TableView({
   assigneeOptions: { value: string; label: string }[];
   onDone: (t: TaskListItem) => void;
   onAssign: (t: TaskListItem, assigneeId: string | null) => void;
+  onChecklistItemChanged: (taskId: string, item: TaskChecklistItem) => void;
 }) {
+  const [openId, setOpenId] = useState<string | null>(null);
   const total = data?.total ?? 0;
   const pageSize = filters.pageSize ?? PAGE_SIZE;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -758,6 +780,24 @@ function TableView({
                 <td>
                   <strong>{t.name}</strong>
                   {t.description && <div className="muted table__sub">{t.description}</div>}
+                  {t.checklist.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm task-history-toggle"
+                      aria-expanded={openId === t.id}
+                      onClick={() => setOpenId((id) => (id === t.id ? null : t.id))}
+                    >
+                      {openId === t.id ? '▾ ' : '▸ '}Actions ({checklistProgress(t.checklist).done} /{' '}
+                      {t.checklist.length})
+                    </button>
+                  )}
+                  {openId === t.id && (
+                    <TaskChecklist
+                      task={t}
+                      canAct={canAct(t)}
+                      onItemChanged={(item) => onChecklistItemChanged(t.id, item)}
+                    />
+                  )}
                 </td>
                 <td>
                   {canReadAssets ? (
@@ -794,12 +834,13 @@ function TableView({
                       <button
                         type="button"
                         className="btn btn--success btn--sm"
-                        disabled={busyId === t.id}
+                        disabled={busyId === t.id || checklistBlocker(t.checklist) !== null}
                         onClick={() => onDone(t)}
                         title={
-                          t.recurrenceInterval
+                          checklistBlocker(t.checklist) ??
+                          (t.recurrenceInterval
                             ? 'Enregistre l’exécution et replanifie la prochaine occurrence'
-                            : 'Marque la tâche comme effectuée'
+                            : 'Marque la tâche comme effectuée')
                         }
                       >
                         Effectuée

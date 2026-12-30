@@ -13,6 +13,7 @@ import {
   ASSET_TASK_STATUS_LABEL,
   RECURRENCE_UNIT_OPTIONS,
   assigneeLabel,
+  fieldLabel,
   formatAssetValue,
   formatDateTime,
   formatRecurrence,
@@ -25,13 +26,16 @@ import type {
   AssetTypeFieldDef,
   AssetTypeTaskTemplate,
   RecurrenceUnit,
+  TaskChecklistItem,
 } from '../lib/types';
 import { Badge } from './Badge';
 import { Combobox } from './Combobox';
 import { DateInput } from './DateInput';
 import { DueBadge } from './DueBadge';
 import { Field } from './Field';
+import { ChecklistTextarea, TaskChecklist, TaskChecklistEditor } from './TaskChecklist';
 import { TaskNotesPanel } from './TaskNotesPanel';
+import { checklistBlocker, parseChecklist, withChecklistItem } from '../lib/checklist';
 import { useTeams } from '../lib/teams-context';
 import { useAssignees } from '../lib/assignees-context';
 import { useToast } from '../lib/toast-context';
@@ -128,6 +132,7 @@ export function AssetTasksCard({
     recurrenceInterval?: number | null;
     recurrenceUnit?: RecurrenceUnit | null;
     description?: string;
+    checklist?: string[];
     dueDate?: string | null;
     assigneeId?: string | null;
   }) => {
@@ -140,6 +145,7 @@ export function AssetTasksCard({
         recurrenceInterval: payload.recurrenceInterval ?? null,
         recurrenceUnit: payload.recurrenceUnit ?? null,
         description: payload.description || null,
+        checklist: payload.checklist,
         dueDate: payload.dueDate,
       });
       setTasks((list) => [...list, task]);
@@ -239,6 +245,17 @@ export function AssetTasksCard({
                   canAssign={canAssign}
                   canAct={canAssign || (!!currentUserId && task.assigneeId === currentUserId)}
                   currentUserId={currentUserId}
+                  templateChecklist={
+                    templates.find((tpl) => tpl.id === task.templateId)?.checklist ?? []
+                  }
+                  onChecklistItemChanged={(item) =>
+                    setTasks((list) =>
+                      list.map((t) => (t.id === task.id ? withChecklistItem(t, item) : t)),
+                    )
+                  }
+                  onChecklistSaved={(updated) =>
+                    setTasks((list) => list.map((t) => (t.id === updated.id ? updated : t)))
+                  }
                   onNotesChanged={() => {
                     onHistoryShouldRefresh?.();
                     void refresh();
@@ -273,6 +290,12 @@ export function AssetTasksCard({
                     {tpl.description && (
                       <p className="task-description">{tpl.description}</p>
                     )}
+                    {tpl.checklist.length > 0 && (
+                      <span className="task-meta">
+                        {tpl.checklist.length}{' '}
+                        {tpl.checklist.length === 1 ? 'action' : 'actions'} à cocher
+                      </span>
+                    )}
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm"
@@ -300,6 +323,9 @@ function TaskRow({
   canAssign,
   canAct,
   currentUserId,
+  templateChecklist,
+  onChecklistItemChanged,
+  onChecklistSaved,
   onNotesChanged,
   onTransition,
   onAssign,
@@ -312,6 +338,10 @@ function TaskRow({
   /** May transition this specific task (assigner, or its assignee). */
   canAct: boolean;
   currentUserId: string | null;
+  /** Checklist of the template this task came from; empty for ad-hoc tasks. */
+  templateChecklist: string[];
+  onChecklistItemChanged: (item: TaskChecklistItem) => void;
+  onChecklistSaved: (task: AssetTask) => void;
   onNotesChanged: () => void;
   onTransition: (
     status: AssetTaskStatus,
@@ -329,6 +359,8 @@ function TaskRow({
   const [notesOpen, setNotesOpen] = useState(false);
   const recurring = task.recurrenceInterval !== null && task.recurrenceUnit !== null;
   const noteCount = task._count?.notes ?? 0;
+  const [editingChecklist, setEditingChecklist] = useState(false);
+  const blocker = checklistBlocker(task.checklist);
 
   const doTransition = async (status: AssetTaskStatus) => {
     setBusy(true);
@@ -383,6 +415,28 @@ function TaskRow({
         )}
       </div>
 
+      {editingChecklist ? (
+        <TaskChecklistEditor
+          task={task}
+          templateChecklist={templateChecklist}
+          onSaved={onChecklistSaved}
+          onClose={() => setEditingChecklist(false)}
+        />
+      ) : (
+        <>
+          <TaskChecklist task={task} canAct={canAct} onItemChanged={onChecklistItemChanged} />
+          {canManage && task.status !== 'DONE' && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm task-history-toggle"
+              onClick={() => setEditingChecklist(true)}
+            >
+              {task.checklist.length > 0 ? 'Modifier les actions' : '+ Ajouter des actions à cocher'}
+            </button>
+          )}
+        </>
+      )}
+
       {canAct && (
         <>
           <div className="task-card__inputs">
@@ -421,12 +475,13 @@ function TaskRow({
               <button
                 type="button"
                 className="btn btn--success btn--sm"
-                disabled={busy || task.status === 'DONE'}
+                disabled={busy || task.status === 'DONE' || blocker !== null}
                 onClick={() => void doTransition('DONE')}
                 title={
-                  recurring
+                  blocker ??
+                  (recurring
                     ? 'Enregistre l’exécution et replanifie la prochaine occurrence'
-                    : undefined
+                    : undefined)
                 }
               >
                 {recurring ? 'Effectuée (replanifier)' : 'Marquer effectuée'}
@@ -531,7 +586,7 @@ function TaskHistory({ taskId }: { taskId: string }) {
               {Object.entries(ev.changes).map(([field, { from, to }]) => (
                 <li key={field}>
                   <span className="timeline__field">
-                    {field === 'dueDate' ? 'Échéance' : field}
+                    {fieldLabel(field, EMPTY_DEFS)}
                   </span>
                   {' : '}
                   <span className="timeline__from">
@@ -562,6 +617,7 @@ function AdHocTaskForm({
     recurrenceInterval?: number | null;
     recurrenceUnit?: RecurrenceUnit | null;
     description?: string;
+    checklist?: string[];
     dueDate?: string | null;
     assigneeId?: string | null;
   }) => Promise<void>;
@@ -580,6 +636,7 @@ function AdHocTaskForm({
   const [interval, setInterval] = useState<string>('');
   const [unit, setUnit] = useState<RecurrenceUnit | ''>('');
   const [description, setDescription] = useState('');
+  const [checklist, setChecklist] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -612,6 +669,7 @@ function AdHocTaskForm({
         recurrenceInterval: intervalNum,
         recurrenceUnit: unit || null,
         description: description.trim(),
+        checklist: parseChecklist(checklist),
         // Empty + recurring → let the API default to today + one period.
         dueDate: dueDate || (intervalNum && unit ? undefined : null),
         assigneeId: assigneeId || null,
@@ -622,6 +680,7 @@ function AdHocTaskForm({
       setInterval('');
       setUnit('');
       setDescription('');
+      setChecklist('');
       setDueDate('');
       setOpen(false);
     } catch {
@@ -708,6 +767,9 @@ function AdHocTaskForm({
           onChange={(e) => setDescription(e.target.value)}
           maxLength={1000}
         />
+      </Field>
+      <Field label="Actions à cocher" hint="Une action par ligne (optionnel).">
+        <ChecklistTextarea value={checklist} onChange={setChecklist} />
       </Field>
       <div className="form-actions">
         <button
