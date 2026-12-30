@@ -78,10 +78,24 @@ export function formatPrice(cents: number): string {
   }).format(cents / 100);
 }
 
+/**
+ * Calendar date (`@db.Date` column or `YYYY-MM-DD`). The API sends those as UTC
+ * midnight, so they must be read in UTC: in Québec, local time is the day before.
+ */
 export function formatDate(iso: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
   return d.toLocaleDateString('fr-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: 'UTC',
+  });
+}
+
+/** Local day of a real timestamp (e.g. `lastLoginAt`), as opposed to a calendar date. */
+export function formatTimestampDay(iso: string): string {
+  return new Date(iso).toLocaleDateString('fr-CA', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
