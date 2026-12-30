@@ -156,7 +156,7 @@ We use **redirect flow** (`loginRedirect` + `handleRedirectPromise` in `main.tsx
 Teams and users are **admin-only** (`AdminGuard`), not permission-gated — they're tenant configuration. Asset types are gated by `ASSET_TYPE_MANAGE` for writes, but *reading* types, field defs and templates only needs `PHYSICAL_ASSET_READ` because the asset form, filters and history panel need them. Listing teams needs any authenticated user (dropdowns). Row-level rules that a flat permission can't express (own tasks) live in the service, not the guard.
 
 ### UI language: French (Quebec)
-All user-facing strings in French, including backend error messages (they're shown verbatim in the UI) and `<html lang="fr-CA">` so screen readers and spell-checkers pick the right language. Translation source lives in `apps/web/src/lib/labels.ts` (`OWNER_TYPE_LABEL`, `SECTOR_LABEL`, `ASSET_FIELD_KIND_LABEL`, `ASSET_HISTORY_ACTION_LABEL`, `ASSET_TASK_STATUS_LABEL`, `RECURRENCE_UNIT_*`, `DUE_STATE_LABEL`, `ASSET_FIELD_LABEL`, `PERMISSION_CATALOGUE`) plus French-CA formatters (`formatPrice`, `formatDate`, `formatDateTime`, `formatRecurrence`, `formatBytes`, `formatAssetValue`, `assigneeLabel`). Asset type labels come from the DB (`typeOptions(types)`), not from a static map. The CSV export duplicates the sector/owner labels server-side in `assets/csv-labels.ts`.
+All user-facing strings in French, including backend error messages (they're shown verbatim in the UI) and `<html lang="fr-CA">` so screen readers and spell-checkers pick the right language. Translation source lives in `apps/web/src/lib/labels.ts` (`OWNER_TYPE_LABEL`, `SECTOR_LABEL`, `ASSET_FIELD_KIND_LABEL`, `ASSET_HISTORY_ACTION_LABEL`, `ASSET_TASK_STATUS_LABEL`, `RECURRENCE_UNIT_*`, `DUE_STATE_LABEL`, `ASSET_FIELD_LABEL`, `PERMISSION_CATALOGUE`) plus French-CA formatters (`formatPrice`, `formatDate`, `formatTimestampDay`, `formatDateTime`, `formatRecurrence`, `formatBytes`, `formatAssetValue`, `assigneeLabel`). Asset type labels come from the DB (`typeOptions(types)`), not from a static map. The CSV export duplicates the sector/owner labels server-side in `assets/csv-labels.ts`.
 
 ### Brand palette: Abritek royal purple (NOT navy/blue)
 Defined in `apps/web/src/styles/tokens.css`. Two-tone:
@@ -265,6 +265,9 @@ Multer runs before the pipes and puts text fields on `req.body`, so a multipart 
 
 ### `<img>`/`<audio>` can't send a Bearer token
 Media tags ignore `fetch` headers, so `AuthMedia` resolves every preview with `fetchObjectUrl` and revokes the object URL on unmount. Don't point a `src` straight at `/api/...`; it will 401.
+
+### Calendar dates vs timestamps on the client
+`@db.Date` values reach the SPA as UTC midnight, which is still the day before in Québec. Render them with `formatDate` (reads in UTC). Real timestamps (`createdAt`, `lastDoneAt`, `lastLoginAt`) go through `formatDateTime` / `formatTimestampDay` (local time). Mixing them up shifts the date by a day.
 
 ### Prisma with sparse schemas
 `prisma generate` works fine even with very few models, ignore the "no models" style warnings if you see them.

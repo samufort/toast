@@ -6,7 +6,7 @@ import {
   updateUser,
   type ManagedUser,
 } from '../lib/api';
-import { PERMISSION_CATALOGUE, formatDate } from '../lib/labels';
+import { PERMISSION_CATALOGUE, formatTimestampDay } from '../lib/labels';
 import { useAuth } from '../auth/AuthProvider';
 import type { Permission } from '../auth/permissions';
 import { useConfirm } from '../lib/confirm-context';
@@ -188,7 +188,7 @@ export function AdminUsersPage() {
                           </div>
                         )}
                       </td>
-                      <td>{u.lastLoginAt ? formatDate(u.lastLoginAt) : '—'}</td>
+                      <td>{u.lastLoginAt ? formatTimestampDay(u.lastLoginAt) : '—'}</td>
                       <td>
                         <div className="table__actions">
                           <button
