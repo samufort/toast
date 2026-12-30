@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import type { AssetHistoryActor, SoftwareHistoryEvent } from '@abritek/toast-shared';
 
+import { useTeams } from '@/features/teams';
 import { getSoftwareHistory } from '@/shared/api/api';
 import {
   formatDateTime,
@@ -23,6 +24,7 @@ export function SoftwareHistoryPanel({
   refreshKey?: number;
 }) {
   const [events, setEvents] = useState<SoftwareHistoryEvent[] | null>(null);
+  const { byId: teamById } = useTeams();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,9 +64,13 @@ export function SoftwareHistoryPanel({
                         {SOFTWARE_FIELD_LABEL[field] ?? field}
                       </span>
                       {' : '}
-                      <span className="timeline__from">{formatSoftwareValue(field, from)}</span>
+                      <span className="timeline__from">
+                        {formatSoftwareValue(field, from, teamById)}
+                      </span>
                       {' → '}
-                      <span className="timeline__to">{formatSoftwareValue(field, to)}</span>
+                      <span className="timeline__to">
+                        {formatSoftwareValue(field, to, teamById)}
+                      </span>
                     </li>
                   ))}
                 </ul>

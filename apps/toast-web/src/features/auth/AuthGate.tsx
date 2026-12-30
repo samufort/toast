@@ -21,7 +21,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <div className="auth-screen">
         <div className="auth-screen__card">
           <div className="auth-screen__brand">Toast</div>
-          <p className="auth-screen__lead">Gestion d’actifs IT — connexion requise.</p>
+          <p className="auth-screen__lead">Gestion d’actifs — connexion requise.</p>
           <button
             type="button"
             className="btn btn--primary auth-screen__cta"

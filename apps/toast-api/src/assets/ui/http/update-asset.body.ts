@@ -11,6 +11,7 @@ import {
   IsUUID,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 import type { AssetUpdatePayload } from '@abritek/toast-shared';
@@ -25,6 +26,11 @@ export class UpdateAssetBody implements AssetUpdatePayload {
   @IsOptional()
   @IsUUID()
   typeId?: string;
+
+  /** An asset can change team but not lose it, hence no IsOptional (it lets null through). */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsUUID()
+  teamId?: string;
 
   @IsOptional()
   @IsString()

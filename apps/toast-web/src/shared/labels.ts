@@ -13,6 +13,7 @@ import {
   type AssetType,
   type AssetTypeFieldDef,
   type BillingPeriod,
+  type FollowUpResult,
   type LicenseType,
   type OwnerType,
   type Permission,
@@ -20,6 +21,7 @@ import {
   type Sector,
   type SoftwareCategory,
   type SoftwareHistoryAction,
+  type Team,
 } from '@abritek/toast-shared';
 
 export const OWNER_TYPE_LABEL: Record<OwnerType, string> = {
@@ -71,6 +73,16 @@ export function typeOptions(types: AssetType[]): Option<string>[] {
   return types.map((t) => ({ value: t.id, label: t.label }));
 }
 
+/** Value of the « Sans équipe » choice in the list filters. */
+export const NO_TEAM = 'none';
+
+/** Filter patch for the team dropdown of the asset lists. */
+export function teamFilter(value: string): { teamId?: string; withoutTeam?: boolean } {
+  return value === NO_TEAM
+    ? { teamId: undefined, withoutTeam: true }
+    : { teamId: value || undefined, withoutTeam: undefined };
+}
+
 export function formatPrice(cents: number): string {
   return new Intl.NumberFormat('fr-CA', {
     style: 'currency',
@@ -78,10 +90,24 @@ export function formatPrice(cents: number): string {
   }).format(cents / 100);
 }
 
+/**
+ * Calendar date (`@db.Date` column or `YYYY-MM-DD`). The API sends those as UTC
+ * midnight, so they must be read in UTC: in Québec, local time is the day before.
+ */
 export function formatDate(iso: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
   return d.toLocaleDateString('fr-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: 'UTC',
+  });
+}
+
+/** Local day of a real timestamp (e.g. `lastLoginAt`), as opposed to a calendar date. */
+export function formatTimestampDay(iso: string): string {
+  return new Date(iso).toLocaleDateString('fr-CA', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -183,10 +209,13 @@ export function formatRecurrence(interval: number | null, unit: RecurrenceUnit |
 export const ASSET_FIELD_LABEL: Record<string, string> = {
   dueDate: 'Échéance',
   assignee: 'Assigné à',
+  followUp: 'Suivi rapide',
   fileName: 'Fichier',
   attachments: 'Fichiers',
+  checklist: 'Actions cochées',
   identifier: 'Identifiant',
   typeId: 'Type',
+  teamId: 'Équipe',
   brand: 'Marque',
   model: 'Modèle',
   purchaseDate: 'Date d’achat',
@@ -218,14 +247,21 @@ function resolveTypeLabel(
   return typeById.get(value)?.label ?? typeByKey.get(value)?.label ?? value;
 }
 
+/** History rows keep the team's id; a team can be deleted once nothing uses it. */
+function teamLabel(value: AssetDiffValue, teamById: Map<string, Team>): string {
+  return teamById.get(String(value))?.name ?? 'Équipe supprimée';
+}
+
 export function formatAssetValue(
   field: string,
   value: AssetDiffValue,
   defByKey: Map<string, AssetTypeFieldDef>,
   typeById: Map<string, AssetType>,
   typeByKey: Map<string, AssetType>,
+  teamById: Map<string, Team>,
 ): string {
   if (value === null || value === undefined) return '—';
+  if (field === 'teamId') return teamLabel(value, teamById);
   if (field === 'priceCents' && typeof value === 'number') return formatPrice(value);
   if (
     (field === 'purchaseDate' || field === 'warrantyEndDate' || field === 'dueDate') &&
@@ -369,6 +405,7 @@ export const SOFTWARE_FIELD_LABEL: Record<string, string> = {
   name: 'Nom',
   publisher: 'Éditeur',
   version: 'Version',
+  teamId: 'Équipe',
   category: 'Catégorie',
   licenseType: 'Type de licence',
   seats: 'Postes',
@@ -397,8 +434,13 @@ export const SOFTWARE_FIELD_LABEL: Record<string, string> = {
   fileName: 'Fichier',
 };
 
-export function formatSoftwareValue(field: string, value: AssetDiffValue): string {
+export function formatSoftwareValue(
+  field: string,
+  value: AssetDiffValue,
+  teamById: Map<string, Team>,
+): string {
   if (value === null || value === undefined) return '—';
+  if (field === 'teamId') return teamLabel(value, teamById);
   if ((field === 'priceCents' || field === 'seat.priceCents') && typeof value === 'number')
     return formatPrice(value);
   if (
@@ -465,6 +507,18 @@ export function formatSeats(used: number, seats: number | null): { text: string;
 }
 
 /** Display name for an assignee slice. */
+/** What to tell the user when a « Suivi rapide » e-mail didn't go out, or null. */
+export function followUpProblem(result: FollowUpResult | undefined): string | null {
+  switch (result) {
+    case 'FAILED':
+      return 'L’exécution est enregistrée, mais le courriel n’a pas pu être envoyé au gestionnaire. Avisez-le directement.';
+    case 'NOT_CONFIGURED':
+      return 'L’exécution est enregistrée, mais le gestionnaire n’a pas été avisé : l’envoi de courriels n’est pas encore configuré dans Toast.';
+    default:
+      return null;
+  }
+}
+
 export function assigneeLabel(a: { displayName: string | null; email: string } | null): string {
   if (!a) return 'Non assignée';
   return a.displayName ?? a.email;

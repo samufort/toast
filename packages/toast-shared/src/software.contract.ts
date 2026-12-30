@@ -39,6 +39,8 @@ export type SoftwareAsset = {
   name: string;
   publisher: string;
   version: string | null;
+  /** Null only on licences that predate teams. */
+  teamId: string | null;
   category: SoftwareCategory;
   licenseType: LicenseType;
   /** Null = unlimited / site licence. */
@@ -71,6 +73,7 @@ export type SoftwarePayload = {
   name: string;
   publisher: string;
   version?: string | null;
+  teamId: string;
   category: SoftwareCategory;
   licenseType: LicenseType;
   seats?: number | null;
@@ -93,6 +96,8 @@ export type SoftwarePayload = {
 export type SoftwareUpdatePayload = Partial<SoftwarePayload>;
 
 export type SoftwareListFilters = {
+  teamId?: string;
+  withoutTeam?: boolean;
   category?: SoftwareCategory;
   licenseType?: LicenseType;
   active?: boolean;

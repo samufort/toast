@@ -5,7 +5,7 @@ import type { ManagedUser, Permission } from '@abritek/toast-shared';
 import { useAuth } from '@/features/auth';
 import { createUser, deleteUser, listUsers, updateUser } from '@/shared/api/api';
 import { usePageTitle } from '@/shared/hooks';
-import { formatDate, PERMISSION_CATALOGUE } from '@/shared/labels';
+import { formatTimestampDay, PERMISSION_CATALOGUE } from '@/shared/labels';
 import { useConfirm } from '@/shared/ui/confirm-context';
 
 export function AdminUsersPage() {
@@ -181,7 +181,7 @@ export function AdminUsersPage() {
                           </div>
                         )}
                       </td>
-                      <td>{u.lastLoginAt ? formatDate(u.lastLoginAt) : '—'}</td>
+                      <td>{u.lastLoginAt ? formatTimestampDay(u.lastLoginAt) : '—'}</td>
                       <td>
                         <div className="table__actions">
                           <button

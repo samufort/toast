@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import type {
@@ -14,6 +14,7 @@ import type {
 
 import { AssetAttachmentsCard } from '@/features/attachments';
 import { useAuth } from '@/features/auth';
+import { defaultTeam, useTeams } from '@/features/teams';
 import {
   attachmentsPath,
   createSoftware,
@@ -47,6 +48,7 @@ type FormState = {
   name: string;
   publisher: string;
   version: string;
+  teamId: string;
   category: SoftwareCategory | '';
   licenseType: LicenseType | '';
   seatsInput: string;
@@ -71,6 +73,7 @@ const EMPTY: FormState = {
   name: '',
   publisher: '',
   version: '',
+  teamId: '',
   category: '',
   licenseType: 'SUBSCRIPTION',
   seatsInput: '',
@@ -96,6 +99,7 @@ function fromSoftware(s: SoftwareAsset): FormState {
     name: s.name,
     publisher: s.publisher,
     version: s.version ?? '',
+    teamId: s.teamId ?? '',
     category: s.category,
     licenseType: s.licenseType,
     seatsInput: s.seats === null ? '' : String(s.seats),
@@ -125,6 +129,7 @@ function toPayload(s: FormState): SoftwarePayload {
     name: s.name.trim(),
     publisher: s.publisher.trim(),
     version: s.version.trim() || null,
+    teamId: s.teamId,
     category: s.category as SoftwareCategory,
     licenseType: s.licenseType as LicenseType,
     seats: s.unlimited || !s.seatsInput.trim() ? null : Number(s.seatsInput),
@@ -151,7 +156,8 @@ export function SoftwareFormPage() {
   const { id } = useParams<{ id?: string }>();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const { teams, options: teamOptions } = useTeams();
   const canManage = hasPermission('SOFTWARE_ASSET_MANAGE');
   const canReadAssets = hasPermission('PHYSICAL_ASSET_READ');
   const toast = useToast();
@@ -198,6 +204,15 @@ export function SoftwareFormPage() {
     setLoading(true);
     void load(id).finally(() => setLoading(false));
   }, [id]);
+
+  // Teams may arrive after the first render; never override a team already picked.
+  const teamToPreselect = isEdit ? undefined : defaultTeam(teams, user?.id)?.id;
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (!teamToPreselect || preselected.current) return;
+    preselected.current = true;
+    setState((s) => (s.teamId ? s : { ...s, teamId: teamToPreselect }));
+  }, [teamToPreselect]);
 
   usePageTitle(isEdit ? (software?.name ?? 'Logiciel') : 'Nouveau logiciel');
 
@@ -374,7 +389,24 @@ export function SoftwareFormPage() {
                       />
                     </Field>
                   </div>
-                  <div className="field-row">
+                  <div className="field-row field-row--3">
+                    <Field
+                      label="Équipe"
+                      required
+                      hint={
+                        teams.length === 0
+                          ? 'Aucune équipe : un administrateur doit d’abord en créer une.'
+                          : undefined
+                      }
+                    >
+                      <Combobox<string>
+                        value={state.teamId}
+                        onChange={(v) => set('teamId', v)}
+                        options={teamOptions}
+                        placeholder="Choisir une équipe…"
+                        required
+                      />
+                    </Field>
                     <Field label="Catégorie" required>
                       <Combobox<SoftwareCategory>
                         value={state.category}

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import {
   ASSET_TASK_STATUSES,
   type AssetTaskStatus,
+  type TaskChecklistItem,
   type TaskListFilters,
   type TaskListItem,
   type TaskListResult,
@@ -16,8 +17,8 @@ import { assignAssetTask, listAllTasks, transitionAssetTask } from '@/shared/api
 import { useDebouncedValue, usePageTitle } from '@/shared/hooks';
 import {
   ASSET_TASK_STATUS_LABEL,
-  assigneeLabel,
   dueState,
+  followUpProblem,
   formatDate,
   formatDateTime,
   formatRecurrence,
@@ -27,7 +28,11 @@ import { Combobox } from '@/shared/ui/Combobox';
 import { useToast } from '@/shared/ui/toast-context';
 
 import { useAssignees } from './assignees-context';
+import { checklistProgress, withChecklistItem } from './checklist';
 import { DueBadge } from './DueBadge';
+import { taskTeamId, useTaskAccess } from './task-access';
+import { TaskChecklist } from './TaskChecklist';
+import { TaskAssigneeControl, TaskDoneAction } from './TaskExecution';
 import { TaskNotesPanel } from './TaskNotesPanel';
 
 const PAGE_SIZE = 50;
@@ -110,12 +115,10 @@ function chipTone(t: TaskListItem): 'overdue' | 'today' | 'soon' | 'later' | 'do
 
 export function TasksPage() {
   const { user, hasPermission } = useAuth();
-  const canReadAll = hasPermission('TASK_READ_ALL');
-  const canAssign = hasPermission('TASK_ASSIGN');
-  const canManageTasks = hasPermission('TASK_MANAGE');
+  const access = useTaskAccess();
   const canReadAssets = hasPermission('PHYSICAL_ASSET_READ');
   const { types, byId: typeById } = useAssetTypes();
-  const { teams, byId: teamById } = useTeams();
+  const { options: teamOpts, byId: teamById } = useTeams();
   const { options: assigneeOptions } = useAssignees();
 
   const toast = useToast();
@@ -127,18 +130,17 @@ export function TasksPage() {
   const [month, setMonth] = useState<Date>(() => startOfMonth(new Date()));
   const [filters, setFilters] = useState<TaskListFilters>({
     status: 'SCHEDULED',
-    mine: !canReadAll,
     page: 1,
     pageSize: PAGE_SIZE,
   });
   const [data, setData] = useState<TaskListResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
   const typeOpts = useMemo(() => typeOptions(types), [types]);
-  const teamOpts = useMemo(() => teams.map((t) => ({ value: t.id, label: t.name })), [teams]);
 
   // Calendar fetches the visible 6-week range; table fetches the paged preset.
   const grid = useMemo(() => monthGrid(month), [month]);
@@ -205,21 +207,25 @@ export function TasksPage() {
     update({ ...presetToFilters(p), ...(p === 'overdue' ? { status: 'SCHEDULED' } : {}) });
   };
 
-  const canAct = (t: TaskListItem) => canAssign || (!!user && t.assigneeId === user.id);
+  const teamName = (t: TaskListItem) => teamById.get(taskTeamId(t) ?? '')?.name ?? null;
 
-  const onDone = async (task: TaskListItem) => {
+  const onDone = async (task: TaskListItem, followUp: boolean) => {
     setBusyId(task.id);
     setError(null);
+    setWarning(null);
     try {
-      await transitionAssetTask(task.id, { status: 'DONE', notes: null });
+      const updated = await transitionAssetTask(task.id, { status: 'DONE', notes: null, followUp });
+      setWarning(followUpProblem(updated.followUp));
       toast.success(
         task.recurrenceInterval
           ? `« ${task.name} » effectuée et replanifiée.`
           : `« ${task.name} » marquée effectuée.`,
       );
       setTick((n) => n + 1);
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setBusyId(null);
     }
@@ -239,6 +245,16 @@ export function TasksPage() {
     }
   };
 
+  // Merged in place: a refetch per tick would be slow and reorder answers.
+  const onChecklistItemChanged = (taskId: string, item: TaskChecklistItem) =>
+    setData(
+      (d) =>
+        d && {
+          ...d,
+          items: d.items.map((t) => (t.id === taskId ? withChecklistItem(t, item) : t)),
+        },
+    );
+
   const total = data?.total ?? 0;
 
   return (
@@ -247,7 +263,7 @@ export function TasksPage() {
         <div className="page-header__title">
           <h1>Tâches</h1>
           <p>
-            {filters.mine ? 'Mes tâches' : 'Entretien planifié sur les actifs'}
+            {filters.mine || access.onlyOwn ? 'Mes tâches' : 'Entretien planifié sur les actifs'}
             {view === 'table' && ` — ${total} ${total === 1 ? 'tâche' : 'tâches'}`}
           </p>
         </div>
@@ -276,6 +292,7 @@ export function TasksPage() {
       </div>
 
       {error && <div className="banner banner--error">{error}</div>}
+      {warning && <div className="banner banner--warning">{warning}</div>}
 
       {overdueCount !== null && overdueCount > 0 && (
         <div className="banner banner--warning">
@@ -356,7 +373,7 @@ export function TasksPage() {
               placeholder="Tous les types d’actif"
             />
           )}
-          {canAssign && !filters.mine && (
+          {access.canListAssignees && !filters.mine && (
             <Combobox<string>
               value={filters.assigneeId ?? ''}
               onChange={(v) => update({ assigneeId: v || undefined })}
@@ -364,7 +381,7 @@ export function TasksPage() {
               placeholder="Tous les assignés"
             />
           )}
-          {canReadAll && (
+          {!access.onlyOwn && (
             <label className="checkbox filters__checkbox">
               <input
                 type="checkbox"
@@ -387,20 +404,24 @@ export function TasksPage() {
             onPrev={() => setMonth((m) => addMonths(m, -1))}
             onNext={() => setMonth((m) => addMonths(m, 1))}
             onToday={() => setMonth(startOfMonth(new Date()))}
+            chipAssetName={(t) =>
+              teamById.get(taskTeamId(t) ?? '')?.showAssetInCalendar
+                ? (t.asset.label ?? t.asset.identifier)
+                : null
+            }
             renderTask={(t) => (
               <TaskDetails
                 task={t}
                 typeLabel={typeById.get(t.asset.typeId)?.label ?? null}
-                teamName={t.teamId ? (teamById.get(t.teamId)?.name ?? null) : null}
-                canAct={canAct(t)}
-                canAssign={canAssign}
-                canManage={canManageTasks}
+                teamName={teamName(t)}
+                canAct={access.canAct(t)}
+                canModerateNotes={access.canManage(t)}
                 canReadAssets={canReadAssets}
                 currentUserId={user?.id ?? null}
                 busy={busyId === t.id}
-                assigneeOptions={assigneeOptions}
-                onDone={() => onDone(t)}
+                onDone={(followUp) => onDone(t, followUp)}
                 onAssign={(id) => onAssign(t, id)}
+                onChecklistItemChanged={(item) => onChecklistItemChanged(t.id, item)}
                 onNotesChanged={() => setTick((n) => n + 1)}
               />
             )}
@@ -412,14 +433,13 @@ export function TasksPage() {
             filters={filters}
             setPage={(page) => setFilters((f) => ({ ...f, page }))}
             typeLabel={(id) => typeById.get(id)?.label ?? '—'}
-            teamName={(id) => (id ? (teamById.get(id)?.name ?? '—') : '—')}
-            canAct={canAct}
-            canAssign={canAssign}
+            teamName={(t) => teamName(t) ?? '—'}
+            canAct={access.canAct}
             canReadAssets={canReadAssets}
             busyId={busyId}
-            assigneeOptions={assigneeOptions}
             onDone={onDone}
             onAssign={onAssign}
+            onChecklistItemChanged={onChecklistItemChanged}
           />
         )}
       </div>
@@ -437,6 +457,7 @@ function CalendarView({
   onPrev,
   onNext,
   onToday,
+  chipAssetName,
   renderTask,
 }: {
   month: Date;
@@ -446,6 +467,8 @@ function CalendarView({
   onPrev: () => void;
   onNext: () => void;
   onToday: () => void;
+  /** Asset name to show on the chip, or null when the task's team doesn't want it. */
+  chipAssetName: (t: TaskListItem) => string | null;
   renderTask: (t: TaskListItem) => React.ReactNode;
 }) {
   const todayKey = isoLocal(new Date());
@@ -541,15 +564,19 @@ function CalendarView({
               >
                 <span className="calendar__date">{day.getDate()}</span>
                 <span className="calendar__chips">
-                  {tasks.slice(0, 3).map((t) => (
-                    <span
-                      key={t.id}
-                      className={`cal-chip cal-chip--${chipTone(t)}`}
-                      title={`${t.name} · ${t.asset.identifier}`}
-                    >
-                      {t.name}
-                    </span>
-                  ))}
+                  {tasks.slice(0, 3).map((t) => {
+                    const assetName = chipAssetName(t);
+                    return (
+                      <span
+                        key={t.id}
+                        className={`cal-chip cal-chip--${chipTone(t)}`}
+                        title={`${assetName ?? t.asset.identifier} · ${t.name}`}
+                      >
+                        {assetName && <span className="cal-chip__asset">{assetName} · </span>}
+                        {t.name}
+                      </span>
+                    );
+                  })}
                   {extra > 0 && <span className="cal-chip cal-chip--more">+{extra}</span>}
                 </span>
               </button>
@@ -585,28 +612,26 @@ function TaskDetails({
   typeLabel,
   teamName,
   canAct,
-  canAssign,
-  canManage,
+  canModerateNotes,
   canReadAssets,
   currentUserId,
   busy,
-  assigneeOptions,
   onDone,
   onAssign,
+  onChecklistItemChanged,
   onNotesChanged,
 }: {
   task: TaskListItem;
   typeLabel: string | null;
   teamName: string | null;
   canAct: boolean;
-  canAssign: boolean;
-  canManage: boolean;
+  canModerateNotes: boolean;
   canReadAssets: boolean;
   currentUserId: string | null;
   busy: boolean;
-  assigneeOptions: { value: string; label: string }[];
-  onDone: () => void;
+  onDone: (followUp: boolean) => Promise<boolean>;
   onAssign: (assigneeId: string | null) => void;
+  onChecklistItemChanged: (item: TaskChecklistItem) => void;
   onNotesChanged: () => void;
 }) {
   // Open the notes by default when the task has some: that's what a technician
@@ -638,35 +663,14 @@ function TaskDetails({
         <span className="muted">{ASSET_TASK_STATUS_LABEL[task.status]}</span>
       </div>
       {task.description && <p className="task-description">{task.description}</p>}
+      <TaskChecklist task={task} canAct={canAct} onItemChanged={onChecklistItemChanged} />
       <div className="task-card__actions">
         <div className="task-assignee">
           <span className="task-assignee__label">Assigné à</span>
-          {canAssign ? (
-            <Combobox<string>
-              value={task.assigneeId ?? ''}
-              onChange={(v) => onAssign(v || null)}
-              options={assigneeOptions}
-              placeholder="Non assignée"
-              emptyText="Aucun utilisateur"
-            />
-          ) : (
-            <span className={task.assignee ? '' : 'muted'}>{assigneeLabel(task.assignee)}</span>
-          )}
+          <TaskAssigneeControl task={task} busy={busy} onAssign={onAssign} />
         </div>
         {canAct && task.status === 'SCHEDULED' && (
-          <button
-            type="button"
-            className="btn btn--success btn--sm"
-            disabled={busy}
-            onClick={onDone}
-            title={
-              task.recurrenceInterval
-                ? 'Enregistre l’exécution et replanifie la prochaine occurrence'
-                : 'Marque la tâche comme effectuée'
-            }
-          >
-            {task.recurrenceInterval ? 'Effectuée (replanifier)' : 'Marquer effectuée'}
-          </button>
+          <TaskDoneAction task={task} busy={busy} onDone={onDone} />
         )}
       </div>
       <button
@@ -680,7 +684,7 @@ function TaskDetails({
         <TaskNotesPanel
           taskId={task.id}
           canAct={canAct}
-          canManage={canManage}
+          canManage={canModerateNotes}
           currentUserId={currentUserId}
           onChanged={onNotesChanged}
         />
@@ -699,27 +703,26 @@ function TableView({
   typeLabel,
   teamName,
   canAct,
-  canAssign,
   canReadAssets,
   busyId,
-  assigneeOptions,
   onDone,
   onAssign,
+  onChecklistItemChanged,
 }: {
   data: TaskListResult | null;
   loading: boolean;
   filters: TaskListFilters;
   setPage: (page: number) => void;
   typeLabel: (typeId: string) => string;
-  teamName: (teamId: string | null) => string;
+  teamName: (t: TaskListItem) => string;
   canAct: (t: TaskListItem) => boolean;
-  canAssign: boolean;
   canReadAssets: boolean;
   busyId: string | null;
-  assigneeOptions: { value: string; label: string }[];
-  onDone: (t: TaskListItem) => void;
+  onDone: (t: TaskListItem, followUp: boolean) => Promise<boolean>;
   onAssign: (t: TaskListItem, assigneeId: string | null) => void;
+  onChecklistItemChanged: (taskId: string, item: TaskChecklistItem) => void;
 }) {
+  const [openId, setOpenId] = useState<string | null>(null);
   const total = data?.total ?? 0;
   const pageSize = filters.pageSize ?? PAGE_SIZE;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -767,6 +770,24 @@ function TableView({
                 <td>
                   <strong>{t.name}</strong>
                   {t.description && <div className="muted table__sub">{t.description}</div>}
+                  {t.checklist.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--sm task-history-toggle"
+                      aria-expanded={openId === t.id}
+                      onClick={() => setOpenId((id) => (id === t.id ? null : t.id))}
+                    >
+                      {openId === t.id ? '▾ ' : '▸ '}Actions ({checklistProgress(t.checklist).done}{' '}
+                      / {t.checklist.length})
+                    </button>
+                  )}
+                  {openId === t.id && (
+                    <TaskChecklist
+                      task={t}
+                      canAct={canAct(t)}
+                      onItemChanged={(item) => onChecklistItemChanged(t.id, item)}
+                    />
+                  )}
                 </td>
                 <td>
                   {canReadAssets ? (
@@ -780,19 +801,13 @@ function TableView({
                     {typeLabel(t.asset.typeId)} · {t.asset.brand} {t.asset.model}
                   </div>
                 </td>
-                <td>{teamName(t.teamId)}</td>
+                <td>{teamName(t)}</td>
                 <td>
-                  {canAssign ? (
-                    <Combobox<string>
-                      value={t.assigneeId ?? ''}
-                      onChange={(v) => onAssign(t, v || null)}
-                      options={assigneeOptions}
-                      placeholder="Non assignée"
-                      emptyText="Aucun utilisateur"
-                    />
-                  ) : (
-                    <span className={t.assignee ? '' : 'muted'}>{assigneeLabel(t.assignee)}</span>
-                  )}
+                  <TaskAssigneeControl
+                    task={t}
+                    busy={busyId === t.id}
+                    onAssign={(id) => onAssign(t, id)}
+                  />
                 </td>
                 <td>{formatRecurrence(t.recurrenceInterval, t.recurrenceUnit)}</td>
                 <td>{t.lastDoneAt ? formatDateTime(t.lastDoneAt) : '—'}</td>
@@ -800,19 +815,12 @@ function TableView({
                 <td>
                   <div className="table__actions">
                     {canAct(t) && t.status === 'SCHEDULED' && (
-                      <button
-                        type="button"
-                        className="btn btn--success btn--sm"
-                        disabled={busyId === t.id}
-                        onClick={() => onDone(t)}
-                        title={
-                          t.recurrenceInterval
-                            ? 'Enregistre l’exécution et replanifie la prochaine occurrence'
-                            : 'Marque la tâche comme effectuée'
-                        }
-                      >
-                        Effectuée
-                      </button>
+                      <TaskDoneAction
+                        compact
+                        task={t}
+                        busy={busyId === t.id}
+                        onDone={(followUp) => onDone(t, followUp)}
+                      />
                     )}
                   </div>
                 </td>

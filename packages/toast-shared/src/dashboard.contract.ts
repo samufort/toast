@@ -44,7 +44,8 @@ export type DashboardSoftware = {
 };
 
 export type DashboardTasks = {
-  scope: 'all' | 'mine';
+  /** `team`: own tasks plus those of the teams open to the user. */
+  scope: 'all' | 'team' | 'mine';
   overdue: number;
   dueThisWeek: number;
   dueThisMonth: number;

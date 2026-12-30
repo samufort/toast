@@ -7,10 +7,11 @@ import {
 } from '@nestjs/common';
 import { AssetHistoryAction, Prisma } from '@prisma/client';
 
-import { hasPermission, type AuthUser, type TaskNotePayload } from '@abritek/toast-shared';
+import type { AuthUser, TaskNotePayload } from '@abritek/toast-shared';
 
 import { FileStorage, type StoredFile, type UploadedFile } from '../../attachments';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
+import { TaskAccess, type TaskRef } from './task-access';
 
 const NOTE_INCLUDE = {
   author: { select: { id: true, email: true, displayName: true } },
@@ -21,8 +22,8 @@ const MAX_FILES_PER_NOTE = 10;
 
 /**
  * Execution notes on a task. Visibility and write rights follow the task's
- * own rules: TASK_READ_ALL / assignee may read, TASK_ASSIGN / assignee may
- * write, author or TASK_MANAGE may delete. Every note is mirrored into
+ * own rules (TaskAccess): whoever may read it reads them, whoever may act on it
+ * writes; the author or whoever manages the task may delete. Every note is mirrored into
  * AssetHistory (TASK_NOTE_ADDED with the text in `notes`) so the asset's
  * timeline tells the whole story without a join.
  */
@@ -35,7 +36,7 @@ export class TaskNotesService {
 
   async list(taskId: string, actor: AuthUser) {
     const task = await this.getTask(taskId);
-    this.assertCanSee(task, actor);
+    await this.assertCanSee(task, actor);
     return this.prisma.taskNote.findMany({
       where: { taskId },
       include: NOTE_INCLUDE,
@@ -49,7 +50,7 @@ export class TaskNotesService {
    */
   async create(taskId: string, dto: TaskNotePayload, files: UploadedFile[], actor: AuthUser) {
     const task = await this.getTask(taskId);
-    this.assertCanAct(task, actor);
+    await this.assertCanAct(task, actor);
     if (!task.active) {
       throw new BadRequestException('Cette tâche a été retirée; impossible d’y ajouter des notes.');
     }
@@ -98,7 +99,7 @@ export class TaskNotesService {
 
   async open(taskId: string, noteId: string, fileId: string, actor: AuthUser) {
     const task = await this.getTask(taskId);
-    this.assertCanSee(task, actor);
+    await this.assertCanSee(task, actor);
     const row = await this.prisma.taskNoteAttachment.findFirst({
       where: { id: fileId, noteId, note: { taskId } },
     });
@@ -113,7 +114,9 @@ export class TaskNotesService {
       include: { attachments: true },
     });
     if (!note) throw new NotFoundException(`Note ${noteId} introuvable.`);
-    if (note.authorId !== actor.id && !hasPermission(actor, 'TASK_MANAGE')) {
+    const access = await TaskAccess.load(this.prisma, actor);
+    const isAuthor = note.authorId === actor.id && access.canEnter;
+    if (!isAuthor && !access.canManage(task)) {
       throw new ForbiddenException(
         'Seul l’auteur de la note (ou un gestionnaire) peut la retirer.',
       );
@@ -136,25 +139,22 @@ export class TaskNotesService {
   }
 
   private async getTask(id: string) {
-    const task = await this.prisma.assetTask.findUnique({ where: { id } });
+    const task = await this.prisma.assetTask.findUnique({
+      where: { id },
+      include: { asset: { select: { teamId: true } } },
+    });
     if (!task) throw new NotFoundException(`Tâche ${id} introuvable.`);
     return task;
   }
 
-  private assertCanAct(task: { assigneeId: string | null }, actor: AuthUser): void {
-    if (hasPermission(actor, 'TASK_ASSIGN')) return;
-    if (task.assigneeId === actor.id) return;
-    throw new ForbiddenException(
-      'Vous ne pouvez ajouter des notes que sur les tâches qui vous sont assignées.',
-    );
+  private async assertCanAct(task: TaskRef, actor: AuthUser): Promise<void> {
+    if ((await TaskAccess.load(this.prisma, actor)).canAct(task)) return;
+    throw new ForbiddenException('Vous ne pouvez pas ajouter de notes à cette tâche.');
   }
 
-  private assertCanSee(task: { assigneeId: string | null }, actor: AuthUser): void {
-    if (hasPermission(actor, 'TASK_READ_ALL')) return;
-    if (task.assigneeId === actor.id) return;
-    throw new ForbiddenException(
-      'Vous ne pouvez consulter que les tâches qui vous sont assignées.',
-    );
+  private async assertCanSee(task: TaskRef, actor: AuthUser): Promise<void> {
+    if ((await TaskAccess.load(this.prisma, actor)).canRead(task)) return;
+    throw new ForbiddenException('Vous ne pouvez pas consulter cette tâche.');
   }
 }
 

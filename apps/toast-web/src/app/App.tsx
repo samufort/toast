@@ -9,8 +9,13 @@ import { AssetFormPage, AssetsListPage } from '@/features/assets';
 import { AuthGate, AuthProvider, RequireAdmin, RequirePermission } from '@/features/auth';
 import { DashboardPage } from '@/features/dashboard';
 import { SoftwareFormPage, SoftwareListPage } from '@/features/software';
-import { AssigneesProvider, TasksPage } from '@/features/tasks';
-import { AdminTeamsPage, TeamsProvider } from '@/features/teams';
+import { AssigneesProvider, RequireTaskAccess, TasksPage } from '@/features/tasks';
+import {
+  AdminTeamDetailPage,
+  AdminTeamsPage,
+  RequireTeamManager,
+  TeamsProvider,
+} from '@/features/teams';
 import { AdminUsersPage } from '@/features/users';
 import { ConfirmProvider } from '@/shared/ui/confirm-context';
 import { ToastProvider } from '@/shared/ui/toast-context';
@@ -58,9 +63,9 @@ const router = createBrowserRouter([
       {
         path: 'tasks',
         element: (
-          <RequirePermission permission="TASK_READ_OWN">
+          <RequireTaskAccess>
             <TasksPage />
-          </RequirePermission>
+          </RequireTaskAccess>
         ),
       },
       {
@@ -90,9 +95,17 @@ const router = createBrowserRouter([
       {
         path: 'admin/teams',
         element: (
-          <RequireAdmin>
+          <RequireTeamManager>
             <AdminTeamsPage />
-          </RequireAdmin>
+          </RequireTeamManager>
+        ),
+      },
+      {
+        path: 'admin/teams/:id',
+        element: (
+          <RequireTeamManager>
+            <AdminTeamDetailPage />
+          </RequireTeamManager>
         ),
       },
       {

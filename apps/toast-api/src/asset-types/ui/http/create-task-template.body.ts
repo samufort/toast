@@ -13,6 +13,8 @@ import {
 
 import type { TaskTemplatePayload } from '@abritek/toast-shared';
 
+import { IsChecklist } from '../../../shared/ui/http/is-checklist.decorator';
+
 export class CreateTaskTemplateBody implements TaskTemplatePayload {
   @IsString()
   @MinLength(1)
@@ -37,6 +39,11 @@ export class CreateTaskTemplateBody implements TaskTemplatePayload {
   @IsOptional()
   @IsEnum(RecurrenceUnit)
   recurrenceUnit?: RecurrenceUnit | null;
+
+  /** Ordered labels of the actions to tick off, copied onto each activated task. */
+  @IsOptional()
+  @IsChecklist()
+  checklist?: string[];
 
   @IsOptional()
   @Type(() => Number)

@@ -8,8 +8,11 @@ import type {
   AssetTypeFieldDef,
   AssetTypeTaskTemplate,
   RecurrenceUnit,
+  TaskChecklistItem,
+  Team,
 } from '@abritek/toast-shared';
 
+import { useAuth } from '@/features/auth';
 import { useTeams } from '@/features/teams';
 import {
   assignAssetTask,
@@ -23,7 +26,8 @@ import {
 import {
   ASSET_HISTORY_ACTION_LABEL,
   ASSET_TASK_STATUS_LABEL,
-  assigneeLabel,
+  fieldLabel,
+  followUpProblem,
   formatAssetValue,
   formatDateTime,
   formatRecurrence,
@@ -37,18 +41,18 @@ import { Field } from '@/shared/ui/Field';
 import { useToast } from '@/shared/ui/toast-context';
 
 import { useAssignees } from './assignees-context';
+import { checklistBlocker, parseChecklist, withChecklistItem } from './checklist';
 import { DueBadge } from './DueBadge';
+import { taskTeamId, useTaskAccess } from './task-access';
+import { ChecklistTextarea, TaskChecklist, TaskChecklistEditor } from './TaskChecklist';
+import { FollowUpCheckbox, TaskAssigneeControl } from './TaskExecution';
 import { TaskNotesPanel } from './TaskNotesPanel';
 
 type Props = {
   assetId: string;
   typeId: string;
-  /** TASK_MANAGE — create, remove. */
-  canManage: boolean;
-  /** TASK_ASSIGN — assign, and transition any task. */
-  canAssign: boolean;
-  /** Lets a TASK_READ_OWN holder transition the tasks assigned to them. */
-  currentUserId: string | null;
+  /** Applies to a new task that isn't given a team. */
+  assetTeamId: string | null;
   /** Bumped to force the parent's history panel to refetch after a task transition. */
   onHistoryShouldRefresh?: () => void;
 };
@@ -64,21 +68,17 @@ function statusTone(status: AssetTaskStatus): 'neutral' | 'success' | 'warning' 
   }
 }
 
-export function AssetTasksCard({
-  assetId,
-  typeId,
-  canManage,
-  canAssign,
-  currentUserId,
-  onHistoryShouldRefresh,
-}: Props) {
+export function AssetTasksCard({ assetId, typeId, assetTeamId, onHistoryShouldRefresh }: Props) {
   const { byId: teamById } = useTeams();
+  const { user } = useAuth();
+  const { canAct, canManage, canManageTeam } = useTaskAccess();
   const toast = useToast();
   const confirm = useConfirm();
   const [tasks, setTasks] = useState<AssetTask[]>([]);
   const [templates, setTemplates] = useState<AssetTypeTaskTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -105,9 +105,9 @@ export function AssetTasksCard({
   const suggestions = useMemo(
     () =>
       [...templates]
-        .filter((t) => !usedTemplateIds.has(t.id))
+        .filter((t) => !usedTemplateIds.has(t.id) && canManageTeam(t.teamId ?? assetTeamId))
         .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name)),
-    [templates, usedTemplateIds],
+    [templates, usedTemplateIds, canManageTeam, assetTeamId],
   );
 
   const onActivate = async (templateId: string) => {
@@ -128,6 +128,7 @@ export function AssetTasksCard({
     recurrenceInterval?: number | null;
     recurrenceUnit?: RecurrenceUnit | null;
     description?: string;
+    checklist?: string[];
     dueDate?: string | null;
     assigneeId?: string | null;
   }) => {
@@ -140,6 +141,7 @@ export function AssetTasksCard({
         recurrenceInterval: payload.recurrenceInterval ?? null,
         recurrenceUnit: payload.recurrenceUnit ?? null,
         description: payload.description || null,
+        checklist: payload.checklist,
         dueDate: payload.dueDate,
       });
       setTasks((list) => [...list, task]);
@@ -156,10 +158,13 @@ export function AssetTasksCard({
     status: AssetTaskStatus,
     notes: string | null,
     dueDate: string | null | undefined,
+    followUp: boolean,
   ) => {
     setError(null);
+    setWarning(null);
     try {
-      const updated = await transitionAssetTask(taskId, { status, notes, dueDate });
+      const updated = await transitionAssetTask(taskId, { status, notes, dueDate, followUp });
+      setWarning(followUpProblem(updated.followUp));
       toast.success(
         status === 'DONE'
           ? updated.recurrenceInterval
@@ -221,6 +226,7 @@ export function AssetTasksCard({
   return (
     <section className="form-section">
       {error && <div className="banner banner--error">{error}</div>}
+      {warning && <div className="banner banner--warning">{warning}</div>}
 
       {loading ? (
         <div className="empty">
@@ -236,17 +242,27 @@ export function AssetTasksCard({
                 <TaskRow
                   key={task.id}
                   task={task}
-                  teamName={task.teamId ? (teamById.get(task.teamId)?.name ?? null) : null}
-                  canManage={canManage}
-                  canAssign={canAssign}
-                  canAct={canAssign || (!!currentUserId && task.assigneeId === currentUserId)}
-                  currentUserId={currentUserId}
+                  teamName={teamById.get(taskTeamId(task) ?? '')?.name ?? null}
+                  canManage={canManage(task)}
+                  canAct={canAct(task)}
+                  currentUserId={user?.id ?? null}
+                  templateChecklist={
+                    templates.find((tpl) => tpl.id === task.templateId)?.checklist ?? []
+                  }
+                  onChecklistItemChanged={(item) =>
+                    setTasks((list) =>
+                      list.map((t) => (t.id === task.id ? withChecklistItem(t, item) : t)),
+                    )
+                  }
+                  onChecklistSaved={(updated) =>
+                    setTasks((list) => list.map((t) => (t.id === updated.id ? updated : t)))
+                  }
                   onNotesChanged={() => {
                     onHistoryShouldRefresh?.();
                     void refresh();
                   }}
-                  onTransition={(status, notes, dueDate) =>
-                    onTransition(task.id, status, notes, dueDate)
+                  onTransition={(status, notes, dueDate, followUp) =>
+                    onTransition(task.id, status, notes, dueDate, followUp)
                   }
                   onAssign={(assigneeId) => onAssign(task.id, assigneeId)}
                   onRemove={() => onRemove(task.id)}
@@ -255,7 +271,7 @@ export function AssetTasksCard({
             </ul>
           )}
 
-          {canManage && suggestions.length > 0 && (
+          {suggestions.length > 0 && (
             <div className="task-suggestions">
               <div className="form-section__title">Suggestions du type</div>
               <ul className="task-list">
@@ -273,6 +289,12 @@ export function AssetTasksCard({
                       </span>
                     </div>
                     {tpl.description && <p className="task-description">{tpl.description}</p>}
+                    {tpl.checklist.length > 0 && (
+                      <span className="task-meta">
+                        {tpl.checklist.length} {tpl.checklist.length === 1 ? 'action' : 'actions'} à
+                        cocher
+                      </span>
+                    )}
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm"
@@ -286,7 +308,9 @@ export function AssetTasksCard({
             </div>
           )}
 
-          {canManage && <AdHocTaskForm onCreate={onCreateAdHoc} canAssign={canAssign} />}
+          {canManageTeam(assetTeamId) && (
+            <AdHocTaskForm onCreate={onCreateAdHoc} assetTeamId={assetTeamId} />
+          )}
         </>
       )}
     </section>
@@ -297,9 +321,11 @@ function TaskRow({
   task,
   teamName,
   canManage,
-  canAssign,
   canAct,
   currentUserId,
+  templateChecklist,
+  onChecklistItemChanged,
+  onChecklistSaved,
   onNotesChanged,
   onTransition,
   onAssign,
@@ -308,35 +334,47 @@ function TaskRow({
   task: AssetTask;
   teamName: string | null;
   canManage: boolean;
-  canAssign: boolean;
-  /** May transition this specific task (assigner, or its assignee). */
+  /** May transition this specific task. */
   canAct: boolean;
   currentUserId: string | null;
+  /** Checklist of the template this task came from; empty for ad-hoc tasks. */
+  templateChecklist: string[];
+  onChecklistItemChanged: (item: TaskChecklistItem) => void;
+  onChecklistSaved: (task: AssetTask) => void;
   onNotesChanged: () => void;
   onTransition: (
     status: AssetTaskStatus,
     notes: string | null,
     dueDate: string | null | undefined,
+    followUp: boolean,
   ) => Promise<void>;
   onAssign: (assigneeId: string | null) => Promise<void>;
   onRemove: () => Promise<void> | void;
 }) {
-  const { options: assigneeOptions } = useAssignees();
   const [notes, setNotes] = useState('');
   const [nextDue, setNextDue] = useState('');
+  const [followUp, setFollowUp] = useState(false);
   const [busy, setBusy] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const recurring = task.recurrenceInterval !== null && task.recurrenceUnit !== null;
   const noteCount = task._count?.notes ?? 0;
+  const [editingChecklist, setEditingChecklist] = useState(false);
+  const blocker = checklistBlocker(task.checklist);
 
   const doTransition = async (status: AssetTaskStatus) => {
     setBusy(true);
     try {
       // An explicit date only matters when (re)planning or re-arming a recurring task.
       const sendDate = status === 'SCHEDULED' || (status === 'DONE' && recurring);
-      await onTransition(status, notes.trim() || null, sendDate && nextDue ? nextDue : undefined);
+      await onTransition(
+        status,
+        notes.trim() || null,
+        sendDate && nextDue ? nextDue : undefined,
+        status === 'DONE' && followUp,
+      );
       setNotes('');
+      setFollowUp(false);
       setNextDue('');
     } catch {
       /* parent surfaced the error */
@@ -366,18 +404,32 @@ function TaskRow({
 
       <div className="task-assignee">
         <span className="task-assignee__label">Assigné à</span>
-        {canAssign ? (
-          <Combobox<string>
-            value={task.assigneeId ?? ''}
-            onChange={(v) => void onAssign(v || null)}
-            options={assigneeOptions}
-            placeholder="Non assignée"
-            emptyText="Aucun utilisateur"
-          />
-        ) : (
-          <span className={task.assignee ? '' : 'muted'}>{assigneeLabel(task.assignee)}</span>
-        )}
+        <TaskAssigneeControl task={task} busy={busy} onAssign={(id) => void onAssign(id)} />
       </div>
+
+      {editingChecklist ? (
+        <TaskChecklistEditor
+          task={task}
+          templateChecklist={templateChecklist}
+          onSaved={onChecklistSaved}
+          onClose={() => setEditingChecklist(false)}
+        />
+      ) : (
+        <>
+          <TaskChecklist task={task} canAct={canAct} onItemChanged={onChecklistItemChanged} />
+          {canManage && task.status !== 'DONE' && (
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm task-history-toggle"
+              onClick={() => setEditingChecklist(true)}
+            >
+              {task.checklist.length > 0
+                ? 'Modifier les actions'
+                : '+ Ajouter des actions à cocher'}
+            </button>
+          )}
+        </>
+      )}
 
       {canAct && (
         <>
@@ -417,12 +469,13 @@ function TaskRow({
               <button
                 type="button"
                 className="btn btn--success btn--sm"
-                disabled={busy || task.status === 'DONE'}
+                disabled={busy || task.status === 'DONE' || blocker !== null}
                 onClick={() => void doTransition('DONE')}
                 title={
-                  recurring
+                  blocker ??
+                  (recurring
                     ? 'Enregistre l’exécution et replanifie la prochaine occurrence'
-                    : undefined
+                    : undefined)
                 }
               >
                 {recurring ? 'Effectuée (replanifier)' : 'Marquer effectuée'}
@@ -435,6 +488,9 @@ function TaskRow({
               >
                 Annuler
               </button>
+              {task.status !== 'DONE' && (
+                <FollowUpCheckbox task={task} checked={followUp} onChange={setFollowUp} />
+              )}
             </div>
             {canManage && (
               <button
@@ -482,6 +538,7 @@ function TaskRow({
 
 const EMPTY_DEFS = new Map<string, AssetTypeFieldDef>();
 const EMPTY_TYPES = new Map<string, AssetType>();
+const EMPTY_TEAMS = new Map<string, Team>();
 
 function TaskHistory({ taskId }: { taskId: string }) {
   const [events, setEvents] = useState<AssetTaskHistoryEvent[] | null>(null);
@@ -524,16 +581,21 @@ function TaskHistory({ taskId }: { taskId: string }) {
             <ul className="timeline__diff">
               {Object.entries(ev.changes).map(([field, { from, to }]) => (
                 <li key={field}>
-                  <span className="timeline__field">
-                    {field === 'dueDate' ? 'Échéance' : field}
-                  </span>
+                  <span className="timeline__field">{fieldLabel(field, EMPTY_DEFS)}</span>
                   {' : '}
                   <span className="timeline__from">
-                    {formatAssetValue(field, from, EMPTY_DEFS, EMPTY_TYPES, EMPTY_TYPES)}
+                    {formatAssetValue(
+                      field,
+                      from,
+                      EMPTY_DEFS,
+                      EMPTY_TYPES,
+                      EMPTY_TYPES,
+                      EMPTY_TEAMS,
+                    )}
                   </span>
                   {' → '}
                   <span className="timeline__to">
-                    {formatAssetValue(field, to, EMPTY_DEFS, EMPTY_TYPES, EMPTY_TYPES)}
+                    {formatAssetValue(field, to, EMPTY_DEFS, EMPTY_TYPES, EMPTY_TYPES, EMPTY_TEAMS)}
                   </span>
                 </li>
               ))}
@@ -548,7 +610,7 @@ function TaskHistory({ taskId }: { taskId: string }) {
 
 function AdHocTaskForm({
   onCreate,
-  canAssign,
+  assetTeamId,
 }: {
   onCreate: (payload: {
     name: string;
@@ -556,21 +618,24 @@ function AdHocTaskForm({
     recurrenceInterval?: number | null;
     recurrenceUnit?: RecurrenceUnit | null;
     description?: string;
+    checklist?: string[];
     dueDate?: string | null;
     assigneeId?: string | null;
   }) => Promise<void>;
-  canAssign: boolean;
+  assetTeamId: string | null;
 }) {
-  const { teams } = useTeams();
+  const { options, byId: teamById } = useTeams();
+  const { canManageTeam } = useTaskAccess();
+  const teamOptions = options.filter((o) => canManageTeam(o.value));
   const { options: assigneeOptions } = useAssignees();
   const [assigneeId, setAssigneeId] = useState<string>('');
-  const teamOptions = useMemo(() => teams.map((t) => ({ value: t.id, label: t.name })), [teams]);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [teamId, setTeamId] = useState<string>('');
   const [interval, setInterval] = useState<string>('');
   const [unit, setUnit] = useState<RecurrenceUnit | ''>('');
   const [description, setDescription] = useState('');
+  const [checklist, setChecklist] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -603,6 +668,7 @@ function AdHocTaskForm({
         recurrenceInterval: intervalNum,
         recurrenceUnit: unit || null,
         description: description.trim(),
+        checklist: parseChecklist(checklist),
         // Empty + recurring → let the API default to today + one period.
         dueDate: dueDate || (intervalNum && unit ? undefined : null),
         assigneeId: assigneeId || null,
@@ -613,6 +679,7 @@ function AdHocTaskForm({
       setInterval('');
       setUnit('');
       setDescription('');
+      setChecklist('');
       setDueDate('');
       setOpen(false);
     } catch {
@@ -641,7 +708,11 @@ function AdHocTaskForm({
             value={teamId}
             onChange={(v) => setTeamId(v)}
             options={teamOptions}
-            placeholder="Choisir une équipe…"
+            placeholder={
+              assetTeamId
+                ? `${teamById.get(assetTeamId)?.name ?? '…'} (équipe de l’actif)`
+                : 'Choisir une équipe…'
+            }
             emptyText="Aucune équipe — créez-en une via Équipes"
           />
         </Field>
@@ -665,17 +736,15 @@ function AdHocTaskForm({
         </Field>
       </div>
       <div className="field-row--3 field-row">
-        {canAssign && (
-          <Field label="Assigné à">
-            <Combobox<string>
-              value={assigneeId}
-              onChange={(v) => setAssigneeId(v)}
-              options={assigneeOptions}
-              placeholder="Non assignée"
-              emptyText="Aucun utilisateur"
-            />
-          </Field>
-        )}
+        <Field label="Assigné à">
+          <Combobox<string>
+            value={assigneeId}
+            onChange={(v) => setAssigneeId(v)}
+            options={assigneeOptions}
+            placeholder="Non assignée"
+            emptyText="Aucun utilisateur"
+          />
+        </Field>
         <Field
           label={interval && unit ? 'Première échéance' : 'Échéance'}
           hint={
@@ -699,6 +768,9 @@ function AdHocTaskForm({
           onChange={(e) => setDescription(e.target.value)}
           maxLength={1000}
         />
+      </Field>
+      <Field label="Actions à cocher" hint="Une action par ligne (optionnel).">
+        <ChecklistTextarea value={checklist} onChange={setChecklist} />
       </Field>
       <div className="form-actions">
         <button

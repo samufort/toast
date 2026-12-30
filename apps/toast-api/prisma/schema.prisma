@@ -103,16 +103,34 @@ enum RecurrenceUnit {
   YEAR
 }
 
-/// A responsible team that tasks can be assigned to. Person-level assignment
-/// is intentionally future work — for now the unit of accountability is the team.
+/// A department using Toast (TI, Mécanique…). Assets belong to a team; a task
+/// belongs to its own `teamId`, or to its asset's team when it has none.
 model Team {
   id        String   @id @default(uuid())
   name      String   @unique
+
+  /// Person in charge: a member by default (not repeated in `members`), manages
+  /// the team's tasks and members, gets the « Suivi rapide » e-mails.
+  managerId          String?
+  manager            User?      @relation("TeamManager", fields: [managerId], references: [id], onDelete: SetNull)
+  members            User[]     @relation("TeamMembers")
+  /// Members may take the team's unassigned tasks and execute
+  /// them without waiting for someone to assign them.
+  memberSelfAssign   Boolean    @default(false)
+  /// Calendar chips show the asset's name in front of the task's.
+  showAssetInCalendar Boolean   @default(false)
+  /// Pre-selected owner type when creating a physical asset for the team.
+  defaultOwnerType   OwnerType?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  taskTemplates AssetTypeTaskTemplate[]
-  tasks         AssetTask[]
+  taskTemplates  AssetTypeTaskTemplate[]
+  tasks          AssetTask[]
+  physicalAssets PhysicalAsset[]
+  softwareAssets SoftwareAsset[]
+
+  @@index([managerId])
 }
 
 model User {
@@ -131,8 +149,11 @@ model User {
   assignedTasks    AssetTask[]     @relation("AssetTaskAssignee")
   uploads          AssetAttachment[] @relation("AssetAttachmentUploader")
   taskNotes        TaskNote[]      @relation("TaskNoteAuthor")
+  checkedTaskItems TaskChecklistItem[] @relation("TaskChecklistItemDoneBy")
   createdSoftware  SoftwareAsset[] @relation("SoftwareAssetCreator")
   softwareHistory  SoftwareAssetHistory[] @relation("SoftwareHistoryActor")
+  managedTeams     Team[]          @relation("TeamManager")
+  teams            Team[]          @relation("TeamMembers")
 
   @@index([isAdmin])
 }
@@ -142,6 +163,9 @@ model PhysicalAsset {
   identifier      String       @unique
   typeId          String
   type            AssetType    @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  /// Required by the API on create; null only on rows that predate the column.
+  teamId          String?
+  team            Team?        @relation(fields: [teamId], references: [id], onDelete: Restrict)
   brand           String
   model           String
   purchaseDate    DateTime     @db.Date
@@ -176,6 +200,7 @@ model PhysicalAsset {
   @@index([active, typeId])
   @@index([ownerSector])
   @@index([createdById])
+  @@index([teamId])
 }
 
 enum AssetHistoryAction {
@@ -268,6 +293,9 @@ model AssetTypeTaskTemplate {
   /// Structured recurrence — both null means a one-off (no schedule).
   recurrenceInterval  Int?
   recurrenceUnit      RecurrenceUnit?
+  /// Ordered labels of the actions to tick off while executing the task.
+  /// Copied into TaskChecklistItem rows on activation.
+  checklist           String[]        @default([])
   order               Int             @default(0)
 
   tasks               AssetTask[]
@@ -310,6 +338,7 @@ model AssetTask {
 
   history             AssetHistory[]
   notes               TaskNote[]
+  checklist           TaskChecklistItem[]
 
   createdAt           DateTime               @default(now())
   updatedAt           DateTime               @updatedAt
@@ -320,6 +349,24 @@ model AssetTask {
   @@index([assigneeId])
   @@index([status])
   @@index([active, status, dueDate])
+}
+
+/// One action to tick off while executing an AssetTask. The ticks belong to the
+/// current occurrence: they are cleared when a recurring task is re-armed (the
+/// completed list is kept in the TASK_DONE history row).
+model TaskChecklistItem {
+  id       String    @id @default(uuid())
+  taskId   String
+  task     AssetTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  label    String
+  order    Int       @default(0)
+  /// Null = not done yet.
+  doneAt   DateTime?
+  doneById String?
+  doneBy   User?     @relation("TaskChecklistItemDoneBy", fields: [doneById], references: [id], onDelete: SetNull)
+
+  @@index([taskId, order])
+  @@index([doneById])
 }
 
 /// A file attached to a PhysicalAsset (invoice, photo, manual…). The bytes
@@ -389,6 +436,9 @@ model SoftwareAsset {
   name           String
   publisher      String
   version        String?
+  /// Required by the API on create; null only on rows that predate the column.
+  teamId         String?
+  team           Team?            @relation(fields: [teamId], references: [id], onDelete: Restrict)
   category       SoftwareCategory
   licenseType    LicenseType
   seats          Int?
@@ -428,6 +478,7 @@ model SoftwareAsset {
   @@index([licenseType])
   @@index([expiryDate])
   @@index([name])
+  @@index([teamId])
 }
 
 /// A seat of a software asset attributed to a person and/or a device. Cloud

@@ -24,6 +24,9 @@ export class CreateAssetBody implements AssetPayload {
   @IsUUID()
   typeId!: string;
 
+  @IsUUID()
+  teamId!: string;
+
   @IsString()
   @MinLength(1)
   @MaxLength(128)

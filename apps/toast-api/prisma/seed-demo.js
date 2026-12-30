@@ -99,6 +99,7 @@ async function main() {
       ownerType: 'SECTOR',
       sector: 'PEINTURE',
       serial: 'ZT411P88',
+      team: maintenance,
       label: 'Étiquetage peinture',
     },
     {
@@ -133,6 +134,7 @@ async function main() {
       data: {
         identifier: a.identifier,
         typeId: pick(a.type),
+        teamId: (a.team ?? ti).id,
         brand: a.brand,
         model: a.model,
         purchaseDate: daysFromToday(-400 - Math.floor(Math.random() * 300)),
@@ -172,6 +174,11 @@ async function main() {
       rec: [1, 'WEEK'],
       assignee: 0,
       desc: 'Confirmer la réussite des jobs et tester une restauration de fichier.',
+      checklist: [
+        'Confirmer la réussite des jobs de la semaine',
+        'Restaurer un fichier au hasard',
+        'Vérifier l’espace libre du dépôt',
+      ],
     },
     {
       asset: 'DEMO-FW-01',
@@ -197,6 +204,13 @@ async function main() {
       due: 0,
       rec: [2, 'WEEK'],
       assignee: 0,
+      checklist: [
+        'Mettre l’imprimante hors tension',
+        'Nettoyer la tête à l’alcool isopropylique',
+        'Nettoyer le rouleau',
+        'Imprimer une étiquette de test',
+      ],
+      checked: 2,
     },
     {
       asset: 'DEMO-LAP-042',
@@ -350,6 +364,14 @@ async function main() {
         lastDoneAt: t.lastDone ? daysAgoTs(t.lastDone, 14) : null,
         status,
         createdAt,
+        checklist: {
+          create: (t.checklist ?? []).map((label, order) => ({
+            label,
+            order,
+            doneAt: order < (t.checked ?? 0) ? daysAgoTs(0, 8) : null,
+            doneById: order < (t.checked ?? 0) ? assigneeId : null,
+          })),
+        },
       },
     });
     const hist = [
@@ -547,6 +569,7 @@ async function main() {
     const row = await prisma.softwareAsset.create({
       data: {
         name: w.name,
+        teamId: ti.id,
         publisher: w.publisher,
         version: w.version,
         category: w.category,

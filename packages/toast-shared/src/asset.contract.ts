@@ -24,6 +24,8 @@ export type PhysicalAsset = {
   id: string;
   identifier: string;
   typeId: string;
+  /** Null only on assets that predate teams. */
+  teamId: string | null;
   brand: string;
   model: string;
   purchaseDate: string;
@@ -57,9 +59,9 @@ type AssetOptionalField =
 
 export type AssetPayload = Omit<
   PhysicalAsset,
-  'id' | 'active' | 'createdAt' | 'updatedAt' | AssetOptionalField
+  'id' | 'teamId' | 'active' | 'createdAt' | 'updatedAt' | AssetOptionalField
 > &
-  Partial<Pick<PhysicalAsset, AssetOptionalField>>;
+  Partial<Pick<PhysicalAsset, AssetOptionalField>> & { teamId: string };
 
 export type AssetUpdatePayload = Partial<AssetPayload>;
 
@@ -72,6 +74,8 @@ export type ListResult = {
 
 export type ListFilters = {
   typeId?: string;
+  teamId?: string;
+  withoutTeam?: boolean;
   active?: boolean;
   ownerType?: OwnerType;
   sector?: Sector;

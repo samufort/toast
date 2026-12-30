@@ -9,6 +9,7 @@ import type {
 } from '@abritek/toast-shared';
 
 import { useAuth } from '@/features/auth';
+import { useTeams } from '@/features/teams';
 import {
   deactivateSoftware,
   exportSoftwareCsv,
@@ -23,8 +24,10 @@ import {
   formatSeats,
   LICENSE_TYPE_LABEL,
   LICENSE_TYPE_OPTIONS,
+  NO_TEAM,
   SOFTWARE_CATEGORY_LABEL,
   SOFTWARE_CATEGORY_OPTIONS,
+  teamFilter,
 } from '@/shared/labels';
 import { Badge } from '@/shared/ui/Badge';
 import { Combobox } from '@/shared/ui/Combobox';
@@ -37,6 +40,7 @@ type ExpiryPreset = 'all' | 'expired' | '30' | '90';
 
 export function SoftwareListPage() {
   const { hasPermission } = useAuth();
+  const { byId: teamById, options: teamOptions } = useTeams();
   const canManage = hasPermission('SOFTWARE_ASSET_MANAGE');
   const toast = useToast();
   const navigate = useNavigate();
@@ -169,6 +173,12 @@ export function SoftwareListPage() {
             options={SOFTWARE_CATEGORY_OPTIONS}
             placeholder="Toutes les catégories"
           />
+          <Combobox<string>
+            value={filters.withoutTeam ? NO_TEAM : (filters.teamId ?? '')}
+            onChange={(v) => update(teamFilter(v))}
+            options={[...teamOptions, { value: NO_TEAM, label: 'Sans équipe' }]}
+            placeholder="Toutes les équipes"
+          />
           <Combobox<LicenseType>
             value={filters.licenseType ?? ''}
             onChange={(v) => update({ licenseType: (v || undefined) as LicenseType | undefined })}
@@ -215,6 +225,7 @@ export function SoftwareListPage() {
                 <tr>
                   <th>Logiciel</th>
                   <th>Catégorie</th>
+                  <th>Équipe</th>
                   <th>Licence</th>
                   <th>Postes</th>
                   <th>Échéance</th>
@@ -245,6 +256,7 @@ export function SoftwareListPage() {
                       <td>
                         <Badge tone="type">{SOFTWARE_CATEGORY_LABEL[s.category]}</Badge>
                       </td>
+                      <td>{teamById.get(s.teamId ?? '')?.name ?? '—'}</td>
                       <td>{LICENSE_TYPE_LABEL[s.licenseType]}</td>
                       <td>
                         <span className={seats.over ? 'text-danger' : ''}>{seats.text}</span>

@@ -24,6 +24,7 @@ import {
   todayUtc,
 } from '../../shared/domain/recurrence';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
+import { TeamsService } from '../../teams';
 import {
   BILLING_PERIOD_LABEL,
   LICENSE_TYPE_LABEL,
@@ -36,6 +37,7 @@ const DIFF_FIELDS = [
   'name',
   'publisher',
   'version',
+  'teamId',
   'category',
   'licenseType',
   'seats',
@@ -80,7 +82,10 @@ type WithSeatCost<T> = T & { seatCostCents: number };
 @Injectable()
 export class SoftwareService {
   private readonly log = new Logger(SoftwareService.name);
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly teams: TeamsService,
+  ) {}
 
   private async seatCosts(ids: string[]): Promise<Map<string, number>> {
     if (ids.length === 0) return new Map();
@@ -100,6 +105,8 @@ export class SoftwareService {
   private buildWhere(f: SoftwareListFilters): Prisma.SoftwareAssetWhereInput {
     const where: Prisma.SoftwareAssetWhereInput = {};
     if (f.category) where.category = f.category;
+    if (f.withoutTeam) where.teamId = null;
+    else if (f.teamId) where.teamId = f.teamId;
     if (f.licenseType) where.licenseType = f.licenseType;
     if (f.active !== undefined) where.active = f.active;
 
@@ -165,6 +172,7 @@ export class SoftwareService {
 
   async create(dto: SoftwarePayload, actor: AuthUser) {
     const data = this.buildWriteData(dto);
+    await this.teams.assertExists(dto.teamId);
     return this.prisma.$transaction(async (tx) => {
       const row = await tx.softwareAsset.create({
         data: { ...data, createdById: actor.id },
@@ -189,6 +197,7 @@ export class SoftwareService {
       expiryDate: string | Date | null;
     };
     const data = this.buildWriteData(merged);
+    if (dto.teamId && dto.teamId !== existing.teamId) await this.teams.assertExists(dto.teamId);
     const diff = computeDiff(existing, data);
     return this.prisma.$transaction(async (tx) => {
       const updated = await tx.softwareAsset.update({ where: { id }, data, include: LIST_INCLUDE });
@@ -516,7 +525,7 @@ export class SoftwareService {
     const rows = await this.withSeatCost(
       await this.prisma.softwareAsset.findMany({
         where: this.buildWhere(f),
-        include: LIST_INCLUDE,
+        include: { ...LIST_INCLUDE, team: { select: { name: true } } },
         orderBy: [{ active: 'desc' }, { name: 'asc' }],
       }),
     );
@@ -524,6 +533,7 @@ export class SoftwareService {
       'Nom',
       'Éditeur',
       'Version',
+      'Équipe',
       'Catégorie',
       'Type de licence',
       'Postes',
@@ -548,6 +558,7 @@ export class SoftwareService {
       r.name,
       r.publisher,
       r.version ?? '',
+      r.team?.name ?? '',
       SOFTWARE_CATEGORY_LABEL[r.category],
       LICENSE_TYPE_LABEL[r.licenseType],
       r.seats === null ? 'Illimité' : String(r.seats),
@@ -609,6 +620,8 @@ export class SoftwareService {
       name: src.name.trim(),
       publisher: src.publisher.trim(),
       version: src.version?.trim() || null,
+      // Null only on an update of a row that predates teams.
+      teamId: src.teamId ?? null,
       category: src.category,
       licenseType: src.licenseType,
       seats: src.seats ?? null,

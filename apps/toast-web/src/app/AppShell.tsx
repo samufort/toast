@@ -2,13 +2,16 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import { useAuth } from '@/features/auth';
+import { useTaskAccess } from '@/features/tasks';
+import { useManagedTeams } from '@/features/teams';
 import { ToastViewport } from '@/shared/ui/toast-context';
 
 export function AppShell({ children }: { children?: ReactNode }) {
   const { user, hasPermission, signOut } = useAuth();
   const canManageAssetTypes = hasPermission('ASSET_TYPE_MANAGE');
   const canReadAssets = hasPermission('PHYSICAL_ASSET_READ');
-  const canSeeTasks = hasPermission('TASK_READ_OWN');
+  const { canEnter: canSeeTasks } = useTaskAccess();
+  const canSeeTeams = useManagedTeams().teams.length > 0 || !!user?.isAdmin;
   const canReadSoftware = hasPermission('SOFTWARE_ASSET_READ');
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
@@ -63,11 +66,13 @@ export function AppShell({ children }: { children?: ReactNode }) {
               Types d’actifs
             </NavLink>
           )}
+          {canSeeTeams && (
+            <NavLink to="/admin/teams" className={({ isActive }) => (isActive ? 'active' : '')}>
+              Équipes
+            </NavLink>
+          )}
           {user?.isAdmin && (
             <>
-              <NavLink to="/admin/teams" className={({ isActive }) => (isActive ? 'active' : '')}>
-                Équipes
-              </NavLink>
               <NavLink to="/admin/users" className={({ isActive }) => (isActive ? 'active' : '')}>
                 Utilisateurs
               </NavLink>

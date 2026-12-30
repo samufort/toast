@@ -360,6 +360,7 @@
 
 .task-card__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -610,6 +611,72 @@
   margin: 0;
 }
 
+/* A checkbox with an explanation under its label. */
+.check--setting {
+  align-items: flex-start;
+}
+.check--setting input[type='checkbox'] {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.check--setting .field__hint {
+  display: block;
+  margin-top: 2px;
+}
+
+/* « Effectuée » with its « Suivi rapide » checkbox. */
+.task-done {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* In the table the button lines up with the right edge. */
+.table__actions .task-done {
+  justify-content: flex-end;
+}
+.table__actions .check {
+  white-space: nowrap;
+}
+
+/* ---------- Team members ---------- */
+.member-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.member-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 4px 2px 12px;
+  border-radius: 999px;
+  background: var(--color-primary-50);
+  color: var(--color-primary);
+  font-size: var(--fs-sm);
+}
+.member-list li.member-list__manager {
+  padding-right: 12px;
+}
+.member-list button {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font-size: var(--fs-md);
+  line-height: 1;
+  cursor: pointer;
+}
+.member-list button:hover {
+  background: var(--color-primary-100);
+}
+
 /* ---------- Badge ---------- */
 .badge {
   display: inline-flex;
@@ -801,6 +868,7 @@
 }
 
 .form-actions__right {
+  margin-left: auto;
   display: flex;
   gap: var(--space-3);
 }
@@ -1104,6 +1172,13 @@
   white-space: nowrap;
 }
 
+.task-assignee__self {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .task-assignee .combo {
   min-width: 200px;
 }
@@ -1266,6 +1341,9 @@
   color: var(--color-text-secondary);
   text-decoration: line-through;
 }
+.cal-chip__asset {
+  font-weight: var(--fw-semibold);
+}
 .cal-chip--more {
   color: var(--color-text-secondary);
   font-weight: var(--fw-medium);
@@ -1410,6 +1488,76 @@
   background: var(--color-surface-alt);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+.task-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.task-checklist__title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.task-checklist__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.task-checklist__items li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+/* In a table cell the toggle already carries the count. */
+.table .task-checklist {
+  min-width: 260px;
+}
+
+.table .task-checklist__title {
+  display: none;
+}
+
+.table .textarea--checklist {
+  min-width: 260px;
+}
+
+/* The whole row is the target: ticked on a phone or a tablet in the plant. */
+.task-checklist__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.task-checklist__item.is-readonly {
+  cursor: default;
+}
+
+.task-checklist__item input[type='checkbox'] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+
+.task-checklist__item.is-done .task-checklist__label {
+  color: var(--color-text-secondary);
+}
+
+.task-checklist__by {
+  display: block;
 }
 
 .note-composer {

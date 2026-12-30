@@ -7,8 +7,11 @@ import type { App } from 'supertest/types';
 import type {
   AssetAttachment,
   AssetHistoryEvent,
+  AssetTask,
   AssetType,
+  ManagedUser,
   PhysicalAsset,
+  Team,
 } from '@abritek/toast-shared';
 
 import { AppModule } from '@/app.module';
@@ -48,6 +51,8 @@ const technician = as('tech@example.test');
 describe('App (e2e)', () => {
   let app: INestApplication<App>;
   let types: AssetType[];
+  let techId: string;
+  let teamId: string;
   const api = () => request(app.getHttpServer());
 
   beforeAll(async () => {
@@ -55,11 +60,14 @@ describe('App (e2e)', () => {
     app = configureApp(moduleRef.createNestApplication());
     await app.init();
     await api().get('/api/auth/me').set(admin).expect(200);
-    await api()
+    const tech = await api()
       .post('/api/users')
       .set(admin)
       .send({ email: 'tech@example.test', permissions: ['TASK_READ_OWN'] })
       .expect(201);
+    techId = bodyOf<ManagedUser>(tech).id;
+    const team = await api().post('/api/teams').set(admin).send({ name: 'Mécanique' }).expect(201);
+    teamId = bodyOf<Team>(team).id;
     types = bodyOf<AssetType[]>(await api().get('/api/asset-types').set(admin).expect(200));
   });
 
@@ -94,16 +102,14 @@ describe('App (e2e)', () => {
         code: 'INVARIANT_VIOLATION',
       }));
 
-  it('creates an asset, stores a file on it and audits both', async () => {
-    const type = bodyOf<AssetType>(
-      await api().post('/api/asset-types').set(admin).send({ label: 'Pont élévateur' }).expect(201),
-    );
+  const createAsset = async (identifier: string) => {
     const created = await api()
       .post('/api/assets')
       .set(admin)
       .send({
-        identifier: 'PONT-001',
-        typeId: type.id,
+        identifier,
+        typeId: types[0].id,
+        teamId,
         brand: 'Rotary',
         model: 'S10',
         purchaseDate: '2026-01-15',
@@ -113,7 +119,11 @@ describe('App (e2e)', () => {
         ownerSector: 'ENTRETIEN',
       })
       .expect(201);
-    const url = `/api/assets/${bodyOf<PhysicalAsset>(created).id}`;
+    return `/api/assets/${bodyOf<PhysicalAsset>(created).id}`;
+  };
+
+  it('creates an asset, stores a file on it and audits both', async () => {
+    const url = await createAsset('PONT-001');
 
     const uploaded = await api()
       .post(`${url}/attachments`)
@@ -129,5 +139,31 @@ describe('App (e2e)', () => {
     const history = await api().get(`${url}/history`).set(admin).expect(200);
     const actions = bodyOf<AssetHistoryEvent[]>(history).map((event) => event.action);
     expect(actions.sort()).toEqual(['ATTACHMENT_ADDED', 'CREATED']);
+  });
+
+  it('gives a team manager its tasks, and closes one only once its checklist is ticked', async () => {
+    const url = await createAsset('PONT-002');
+    const created = await api()
+      .post(`${url}/tasks`)
+      .set(admin)
+      .send({ name: 'Graisser', checklist: ['Nettoyer', ' '] })
+      .expect(201);
+    const task = bodyOf<AssetTask>(created);
+    expect(task.checklist.map((item) => item.label)).toEqual(['Nettoyer']);
+    const taskUrl = `/api/asset-tasks/${task.id}`;
+    const tick = () =>
+      api()
+        .patch(`${taskUrl}/checklist/${task.checklist[0].id}`)
+        .set(technician)
+        .send({ done: true });
+    const finish = () =>
+      api().post(`${taskUrl}/transition`).set(technician).send({ status: 'DONE', followUp: true });
+
+    await tick().expect(403);
+    await api().patch(`/api/teams/${teamId}`).set(admin).send({ managerId: techId }).expect(200);
+    await finish().expect(400);
+    await tick().expect(200);
+    const done = await finish().expect(200);
+    expect(done.body).toMatchObject({ status: 'DONE', followUp: 'NOT_CONFIGURED' });
   });
 });

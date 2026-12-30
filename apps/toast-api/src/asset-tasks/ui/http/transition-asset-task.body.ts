@@ -1,5 +1,5 @@
 import { AssetTaskStatus } from '@prisma/client';
-import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 
 import type { AssetTaskTransitionPayload } from '@abritek/toast-shared';
 
@@ -19,4 +19,9 @@ export class TransitionAssetTaskBody implements AssetTaskTransitionPayload {
   @IsOptional()
   @IsDateString()
   dueDate?: string | null;
+
+  /** « Suivi rapide »: e-mail the team's manager about this execution. DONE only. */
+  @IsOptional()
+  @IsBoolean()
+  followUp?: boolean;
 }

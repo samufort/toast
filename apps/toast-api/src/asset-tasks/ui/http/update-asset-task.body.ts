@@ -14,6 +14,8 @@ import {
 
 import type { AssetTaskUpdatePayload } from '@abritek/toast-shared';
 
+import { IsChecklist } from '../../../shared/ui/http/is-checklist.decorator';
+
 export class UpdateAssetTaskBody implements AssetTaskUpdatePayload {
   @IsOptional()
   @IsString()
@@ -39,6 +41,11 @@ export class UpdateAssetTaskBody implements AssetTaskUpdatePayload {
   @IsOptional()
   @IsEnum(RecurrenceUnit)
   recurrenceUnit?: RecurrenceUnit | null;
+
+  /** Replaces the whole list. Actions whose label is unchanged keep their tick. */
+  @IsOptional()
+  @IsChecklist()
+  checklist?: string[];
 
   /**
    * ISO calendar date (YYYY-MM-DD). Null clears the deadline. When omitted on

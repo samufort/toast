@@ -39,6 +39,8 @@ export type AssetTypeTaskTemplate = {
   teamId: string | null;
   recurrenceInterval: number | null;
   recurrenceUnit: RecurrenceUnit | null;
+  /** Ordered labels of the actions to tick off, copied onto each activated task. */
+  checklist: string[];
   order: number;
   createdAt: string;
   updatedAt: string;
@@ -50,6 +52,7 @@ export type TaskTemplatePayload = {
   teamId?: string | null;
   recurrenceInterval?: number | null;
   recurrenceUnit?: RecurrenceUnit | null;
+  checklist?: string[];
   order?: number;
 };
 

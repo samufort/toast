@@ -14,6 +14,8 @@ import {
 
 import type { AssetTaskPayload } from '@abritek/toast-shared';
 
+import { IsChecklist } from '../../../shared/ui/http/is-checklist.decorator';
+
 export class CreateAssetTaskBody implements AssetTaskPayload {
   /**
    * If provided, copy defaults from the template. Any explicit field below
@@ -51,6 +53,11 @@ export class CreateAssetTaskBody implements AssetTaskPayload {
   @IsOptional()
   @IsEnum(RecurrenceUnit)
   recurrenceUnit?: RecurrenceUnit | null;
+
+  /** Ordered labels of the actions to tick off. Omitted = the template's list. */
+  @IsOptional()
+  @IsChecklist()
+  checklist?: string[];
 
   /**
    * ISO calendar date (YYYY-MM-DD). Null clears the deadline. When omitted on

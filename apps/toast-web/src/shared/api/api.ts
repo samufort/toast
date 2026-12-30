@@ -19,6 +19,7 @@ import type {
   DeviceSoftware,
   FieldDefPayload,
   FieldDefUpdatePayload,
+  FollowUpResult,
   HealthResponse,
   InstallationPayload,
   InstallationUpdatePayload,
@@ -32,6 +33,7 @@ import type {
   SoftwareListFilters,
   SoftwareListResult,
   SoftwarePayload,
+  TaskChecklistItem,
   TaskListFilters,
   TaskListResult,
   TaskNote,
@@ -492,8 +494,8 @@ export function deleteAssetTask(id: string): Promise<{ id: string }> {
 export function transitionAssetTask(
   id: string,
   payload: AssetTaskTransitionPayload,
-): Promise<AssetTask> {
-  return request<AssetTask>(`/asset-tasks/${id}/transition`, {
+): Promise<AssetTask & { followUp?: FollowUpResult }> {
+  return request<AssetTask & { followUp?: FollowUpResult }>(`/asset-tasks/${id}/transition`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });
@@ -507,6 +509,17 @@ export function assignAssetTask(id: string, assigneeId: string | null): Promise<
   return request<AssetTask>(`/asset-tasks/${id}/assign`, {
     method: 'PATCH',
     body: JSON.stringify({ assigneeId }),
+  });
+}
+
+export function toggleChecklistItem(
+  taskId: string,
+  itemId: string,
+  done: boolean,
+): Promise<TaskChecklistItem> {
+  return request<TaskChecklistItem>(`/asset-tasks/${taskId}/checklist/${itemId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ done }),
   });
 }
 

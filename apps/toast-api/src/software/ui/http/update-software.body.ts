@@ -14,14 +14,16 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 import type { SoftwareUpdatePayload } from '@abritek/toast-shared';
 
-/** Every field of CreateSoftwareBody, optional. Null clears a nullable column. */
+/** Every field of CreateSoftwareBody, optional. Null clears a nullable column, except the team. */
 export class UpdateSoftwareBody implements SoftwareUpdatePayload {
   @IsOptional()
   @IsString()
@@ -39,6 +41,11 @@ export class UpdateSoftwareBody implements SoftwareUpdatePayload {
   @IsString()
   @MaxLength(64)
   version?: string | null;
+
+  /** A licence can change team but not lose it, hence no IsOptional (it lets null through). */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsUUID()
+  teamId?: string;
 
   @IsOptional()
   @IsEnum(SoftwareCategory)

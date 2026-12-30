@@ -4,7 +4,7 @@ import type { Permission } from '@abritek/toast-shared';
 
 import { useAuth } from './AuthProvider';
 
-function Forbidden({ message }: { message: string }) {
+export function Forbidden({ message }: { message: string }) {
   return (
     <div className="empty">
       <h3>Accès refusé</h3>

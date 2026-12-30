@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-import type { Dashboard } from '@abritek/toast-shared';
+import type { Dashboard, DashboardTasks } from '@abritek/toast-shared';
 
 import { useAssetTypes } from '@/features/asset-types';
 import { useAuth } from '@/features/auth';
@@ -19,8 +19,14 @@ function compactPrice(cents: number): string {
   return formatPrice(cents);
 }
 
+const SCOPE_SUBTITLE: Record<DashboardTasks['scope'], string> = {
+  all: 'En retard vs à venir, sur les actifs en service',
+  team: 'Vos tâches et celles de vos équipes',
+  mine: 'Vos tâches seulement',
+};
+
 export function DashboardPage() {
-  const { user, hasPermission } = useAuth();
+  const { user } = useAuth();
   const { byId: typeById } = useAssetTypes();
   const navigate = useNavigate();
   usePageTitle('Tableau de bord');
@@ -45,10 +51,7 @@ export function DashboardPage() {
     void refresh();
   }, [refresh]);
 
-  const nothingVisible =
-    !hasPermission('PHYSICAL_ASSET_READ') &&
-    !hasPermission('SOFTWARE_ASSET_READ') &&
-    !hasPermission('TASK_READ_OWN');
+  const nothingVisible = data !== null && !data.physical && !data.software && !data.tasks;
 
   const greeting = useMemo(() => {
     const h = new Date().getHours();
@@ -198,11 +201,7 @@ export function DashboardPage() {
             {t && t.byTeam.length > 0 && (
               <ChartCard
                 title="Tâches planifiées par équipe"
-                subtitle={
-                  t.scope === 'mine'
-                    ? 'Vos tâches seulement'
-                    : 'En retard vs à venir, sur les actifs en service'
-                }
+                subtitle={SCOPE_SUBTITLE[t.scope]}
                 chart={
                   <StackedBarList
                     data={t.byTeam.map((r) => ({

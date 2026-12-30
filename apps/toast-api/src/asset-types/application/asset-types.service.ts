@@ -15,6 +15,7 @@ import type {
   TaskTemplateUpdatePayload,
 } from '@abritek/toast-shared';
 
+import { normalizeChecklist } from '../../shared/domain/checklist';
 import { normalizeRecurrence } from '../../shared/domain/recurrence';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
 import { assertValidKey, normalizeOptions, slugifyKey } from '../domain/field-defs';
@@ -150,6 +151,7 @@ export class AssetTypesService {
           teamId: dto.teamId ?? null,
           recurrenceInterval: rec.interval,
           recurrenceUnit: rec.unit,
+          checklist: normalizeChecklist(dto.checklist),
           order: dto.order ?? 0,
         },
       });
@@ -175,6 +177,7 @@ export class AssetTypesService {
           teamId: dto.teamId === undefined ? undefined : (dto.teamId ?? null),
           recurrenceInterval: rec.interval,
           recurrenceUnit: rec.unit,
+          checklist: dto.checklist ? normalizeChecklist(dto.checklist) : undefined,
           order: dto.order ?? undefined,
         },
       });

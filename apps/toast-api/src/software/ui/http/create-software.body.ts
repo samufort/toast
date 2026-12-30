@@ -14,6 +14,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
   MinLength,
@@ -36,6 +37,9 @@ export class CreateSoftwareBody implements SoftwarePayload {
   @IsString()
   @MaxLength(64)
   version?: string | null;
+
+  @IsUUID()
+  teamId!: string;
 
   @IsEnum(SoftwareCategory)
   category!: SoftwareCategory;

@@ -10,11 +10,12 @@ import {
 
 import type { Assignee } from '@abritek/toast-shared';
 
-import { useAuth } from '@/features/auth';
 import { listAssignees } from '@/shared/api/api';
 
+import { useTaskAccess } from './task-access';
+
 type AssigneesContextValue = {
-  /** Empty when the current user lacks TASK_ASSIGN (the endpoint is gated). */
+  /** Empty when the current user can't assign any task (the endpoint is gated). */
   assignees: Assignee[];
   byId: Map<string, Assignee>;
   options: { value: string; label: string }[];
@@ -30,12 +31,11 @@ export function useAssignees(): AssigneesContextValue {
 }
 
 export function AssigneesProvider({ children }: { children: ReactNode }) {
-  const { hasPermission } = useAuth();
-  const canAssign = hasPermission('TASK_ASSIGN');
+  const { canListAssignees } = useTaskAccess();
   const [assignees, setAssignees] = useState<Assignee[]>([]);
 
   const refresh = useCallback(async () => {
-    if (!canAssign) {
+    if (!canListAssignees) {
       setAssignees([]);
       return;
     }
@@ -45,7 +45,7 @@ export function AssigneesProvider({ children }: { children: ReactNode }) {
       // Non-fatal: the assign dropdowns just stay empty.
       setAssignees([]);
     }
-  }, [canAssign]);
+  }, [canListAssignees]);
 
   useEffect(() => {
     void refresh();

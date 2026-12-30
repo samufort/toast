@@ -3,24 +3,26 @@ import { AssetTaskStatus, Prisma } from '@prisma/client';
 
 import { hasPermission, type AuthUser } from '@abritek/toast-shared';
 
+import { TaskAccess, taskTeamId } from '../../asset-tasks';
 import { todayUtc } from '../../shared/domain/recurrence';
 import { PrismaService } from '../../shared/infrastructure/database/prisma.service';
 
 /**
  * One aggregated payload for the home dashboard. Each section is present only
  * when the caller can see the underlying data, and the task section is scoped
- * to the caller's own tasks when they lack TASK_READ_ALL — the dashboard never
- * reveals more than the list pages would.
+ * by TaskAccess (own tasks and self-serve teams without TASK_READ_ALL) — the dashboard
+ * never reveals more than the list pages would.
  */
 @Injectable()
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
   async build(actor: AuthUser, months: number) {
+    const access = await TaskAccess.load(this.prisma, actor);
     const [physical, software, tasks] = await Promise.all([
       hasPermission(actor, 'PHYSICAL_ASSET_READ') ? this.physical(months) : null,
       hasPermission(actor, 'SOFTWARE_ASSET_READ') ? this.software() : null,
-      hasPermission(actor, 'TASK_READ_OWN') ? this.tasks(actor) : null,
+      access.canEnter ? this.tasks(actor, access) : null,
     ]);
     return { generatedAt: new Date().toISOString(), months, physical, software, tasks };
   }
@@ -223,17 +225,19 @@ export class DashboardService {
 
   // ---------------------------------------------------------------- tasks
 
-  private async tasks(actor: AuthUser) {
+  private async tasks(actor: AuthUser, access: TaskAccess) {
     const today = todayUtc();
     const in7 = addDays(today, 7);
     const in30 = addDays(today, 30);
     const since30 = addDays(today, -30);
-    const readAll = hasPermission(actor, 'TASK_READ_ALL');
+    const scope = access.readsAll ? 'all' : access.hasTeams ? 'team' : 'mine';
+    // Beyond "mine", the figures mix several people's tasks: break out the caller's share.
+    const shared = scope !== 'mine';
 
     const base: Prisma.AssetTaskWhereInput = {
       active: true,
       asset: { active: true },
-      ...(readAll ? {} : { assigneeId: actor.id }),
+      AND: [access.where()],
     };
     const scheduled: Prisma.AssetTaskWhereInput = { ...base, status: AssetTaskStatus.SCHEDULED };
 
@@ -253,18 +257,21 @@ export class DashboardService {
       this.prisma.assetTask.count({ where: { ...scheduled, dueDate: { gte: today, lte: in7 } } }),
       this.prisma.assetTask.count({ where: { ...scheduled, dueDate: { gte: today, lte: in30 } } }),
       this.prisma.assetTask.count({ where: { ...scheduled, dueDate: null } }),
-      readAll
+      shared
         ? this.prisma.assetTask.count({ where: { ...scheduled, assigneeId: null } })
         : Promise.resolve(null),
       this.prisma.assetTask.count({ where: { ...base, lastDoneAt: { gte: since30 } } }),
-      this.prisma.assetTask.findMany({ where: scheduled, select: { teamId: true, dueDate: true } }),
+      this.prisma.assetTask.findMany({
+        where: scheduled,
+        select: { teamId: true, dueDate: true, asset: { select: { teamId: true } } },
+      }),
       this.prisma.team.findMany({ select: { id: true, name: true } }),
-      readAll
+      shared
         ? this.prisma.assetTask.count({
             where: { ...scheduled, assigneeId: actor.id, dueDate: { lt: today } },
           })
         : Promise.resolve(null),
-      readAll
+      shared
         ? this.prisma.assetTask.count({
             where: { ...scheduled, assigneeId: actor.id, dueDate: { gte: today, lte: in30 } },
           })
@@ -277,10 +284,11 @@ export class DashboardService {
       { teamId: string | null; name: string; overdue: number; upcoming: number }
     >();
     for (const r of rows) {
-      const key = r.teamId ?? '__none';
+      const teamId = taskTeamId(r);
+      const key = teamId ?? '__none';
       const entry = byTeamMap.get(key) ?? {
-        teamId: r.teamId,
-        name: r.teamId ? (teamName.get(r.teamId) ?? '—') : 'Sans équipe',
+        teamId,
+        name: teamId ? (teamName.get(teamId) ?? '—') : 'Sans équipe',
         overdue: 0,
         upcoming: 0,
       };
@@ -293,7 +301,7 @@ export class DashboardService {
     );
 
     return {
-      scope: readAll ? 'all' : 'mine',
+      scope,
       overdue,
       dueThisWeek,
       dueThisMonth,
@@ -301,7 +309,7 @@ export class DashboardService {
       unassigned,
       doneLast30,
       byTeam,
-      mine: readAll ? { overdue: mineOverdue ?? 0, upcoming: mineUpcoming ?? 0 } : null,
+      mine: shared ? { overdue: mineOverdue ?? 0, upcoming: mineUpcoming ?? 0 } : null,
     };
   }
 }
