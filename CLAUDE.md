@@ -45,7 +45,8 @@ apps/web/                  React frontend
     components/            AppShell, Combobox, DateInput, Field, Badge, DueBadge, AssetHistoryPanel,
                            AssetTasksCard, TaskExecution (assignee control, « Suivi rapide », « Effectuée »),
                            AssetAttachmentsCard (any owner via basePath), TaskNotesPanel
-                           (composer: text / photo / voice memo / file), AuthMedia (img/audio/video behind a
+                           (composer: text / photo / voice memo / file), TaskChecklist (tick list + editors),
+                           AuthMedia (img/audio/video behind a
                            Bearer token), ExpiryBadge, SoftwareHistoryPanel, SoftwareInstallationsCard,
                            AssetSoftwareCard (software seen from a device), Charts (StatTile, ChartCard,
                            BarList, StackedBarList, ColumnChart, Meter, DataTable — plain HTML/SVG, no lib)
@@ -64,9 +65,10 @@ docker-compose.yml         Postgres 16 for local dev
 
 - **`AssetType`** — admin-managed table (replaced a former Prisma enum). `key` is the stable internal identifier (e.g. `MONITOR`), auto-generated from the label on create and preserved across label edits. `order` drives dropdown ordering. Deleting a type that still has assets returns a 409 with a French message.
 - **`AssetTypeFieldDef`** — a custom field on a type: `key`, `label`, `kind` (`TEXT | NUMBER | BOOLEAN | SELECT`), `required`, `options` (JSON `[{value,label}]`, only meaningful for `SELECT`), `order`. Unique per `(assetTypeId, key)`.
-- **`AssetTypeTaskTemplate`** — a suggested maintenance task on a type: `name`, `description`, optional `teamId`, optional structured recurrence (`recurrenceInterval` + `recurrenceUnit` in `DAY | WEEK | MONTH | YEAR`; both null = one-off). Unique per `(assetTypeId, name)`.
+- **`AssetTypeTaskTemplate`** — a suggested maintenance task on a type: `name`, `description`, optional `teamId`, optional structured recurrence (`recurrenceInterval` + `recurrenceUnit` in `DAY | WEEK | MONTH | YEAR`; both null = one-off), `checklist String[]` (ordered action labels). Unique per `(assetTypeId, name)`.
 - **`PhysicalAsset`** — built-in columns (`identifier` unique, `typeId` FK, `teamId` FK, `brand`, `model`, `purchaseDate`, `supplier`, `priceCents`, `active`, owner fields, `warrantyEndDate`, `prextraInvoice`, `serialNumber`, `label`) plus `customFields Json` holding the type-specific values keyed by field-def `key`. `createdById` nullable FK to `User`.
-- **`AssetTask`** — a task on one asset, either activated from a template (`templateId`, SetNull on template delete) or ad hoc. Carries its own copy of `name`/`description`/`teamId`/recurrence so template edits don't rewrite history. `status` is `SCHEDULED | DONE | CANCELLED`; soft-deleted via `active`. `dueDate` (`@db.Date`, nullable) is the next deadline, `lastDoneAt` the last completion timestamp. `assigneeId` is a nullable FK to `User` (SetNull) — the person accountable, independent from `teamId`.
+- **`AssetTask`** — a task on one asset, either activated from a template (`templateId`, SetNull on template delete) or ad hoc. Carries its own copy of `name`/`description`/`teamId`/recurrence/checklist so template edits don't rewrite history. `status` is `SCHEDULED | DONE | CANCELLED`; soft-deleted via `active`. `dueDate` (`@db.Date`, nullable) is the next deadline, `lastDoneAt` the last completion timestamp. `assigneeId` is a nullable FK to `User` (SetNull) — the person accountable, independent from `teamId`.
+- **`TaskChecklistItem`** — one action to tick off on an `AssetTask` (Cascade): `label`, `order`, `doneAt` (null = not done), `doneById` (SetNull). The ticks describe the current occurrence only.
 - **`TaskNote`** — an execution note on an `AssetTask` (Cascade): `authorId` (SetNull), optional `body`, and `TaskNoteAttachment[]` (file metadata, `storageKey` under `UPLOADS_DIR/tasks/<taskId>/`). Kind (photo / mémo vocal / fichier) is derived from `mimeType` on the client, not stored. Hard-deleted with its files; audited.
 - **`AssetAttachment`** — file metadata (`fileName`, `mimeType`, `sizeBytes`, `storageKey` unique, `uploadedById` SetNull) hanging off **exactly one** of `assetId` (PhysicalAsset, files under `<assetId>/`) or `softwareAssetId` (SoftwareAsset, files under `software/<id>/`). The XOR is enforced by the service, not the DB. Hard-deleted together with the file; audited in the owner's history table.
 - **`SoftwareAsset`** — one row per licence contract (buying the same product twice = two rows): `name`, `publisher`, `version?`, `teamId` FK, `category` (`SoftwareCategory` enum), `licenseType` (`PERPETUAL | SUBSCRIPTION | OEM | FREE | TRIAL`), `seats?` (null = unlimited / site), `licenseKey?`, `purchaseDate?`, `expiryDate?` (renewal / end of support), **`renewalInterval` + `renewalUnit`** (contract term, reuses `RecurrenceUnit`; both or neither) and **`autoRenew`** (vendor renews by itself), `priceCents` + `billingPeriod` (`ONE_TIME | MONTHLY | YEARLY`), `supplier?`, `prextraInvoice?`, optional discriminated owner (same `ownerType` / `ownerEmployee` / `ownerSector` trio as PhysicalAsset but nullable — most software belongs to the company), `notes?`, `active`, `createdById`. Every read carries `_count.installations` (= seats in use).
@@ -129,6 +131,15 @@ Because these rights depend on the row, the `asset-tasks` routes carry **no `@Re
 « Suivi rapide » is a checkbox next to « Effectuée » (calendar, table, asset sheet), shown only when the task's team has a manager. It sends `followUp: true` with the `DONE` transition. `FollowUpService.prepare` builds the message **before** the write (a team without a manager is a 400 with nothing saved): who, task, asset, comment, and the execution notes added since the previous execution. The mail goes out **after** the commit, so a mail failure never loses an execution; the response carries `followUp: SENT | FAILED | NOT_CONFIGURED`, the UI shows a warning for the last two, and the history row says so. `Reply-To` is the person who did the task.
 
 `MailService` calls Microsoft Graph `sendMail` with the same app registration as the sign-in, through two env vars, `AZURE_CLIENT_SECRET` and `MAIL_SENDER` (setup under Microsoft Entra ID below). Graph rather than SMTP because Microsoft is retiring password-based SMTP in Exchange Online. There is no queue or retry.
+
+### Task checklists: labels on the template, tickable rows on the task
+A checklist is written as **an ordered list of labels everywhere it is edited** (template, task creation, `PATCH /asset-tasks/:id { checklist }`), one action per line in the UI. Only the task side has rows, because that is where who/when matters.
+- **Copy, not reference**: activating a template copies its list; editing the template later doesn't touch active tasks. `TaskChecklistEditor` offers « Reprendre la liste du modèle » when a task has none.
+- **Editing a task's list** replaces it whole; an action whose label is unchanged keeps its tick (`checklistRewrite`). Refused on a `DONE` task.
+- **DONE requires every action ticked** — enforced in `transition` (French 400) and mirrored by `checklistBlocker` (web), which disables « Effectuée ». Nobody bypasses it: whoever holds `TASK_MANAGE` edits the list instead.
+- **Ticks are cleared** when a new occurrence starts: recurring task re-armed on DONE, or a DONE task planned again. A plain re-plan keeps them.
+- **Audit**: ticks are not written to `AssetHistory` one by one (the item shows who and when); the `TASK_DONE` row stores the completed list in `changes.checklist`.
+- Rights to tick are those of a transition (`TaskAccess.canAct`, team rights included). `TaskChecklist` is mounted on the asset's task card, the calendar day panel and the table view (tasks without a deadline only appear there).
 
 ### Files: one local-disk store, two consumers, blob storage later
 `FileStorageService` (`attachments/file-storage.service.ts`, exported by `AttachmentsModule`) is the only code that touches disk: `validate` (size ≤ `MAX_UPLOAD_MB`, default 20; MIME allow-list covering PDF, images incl. HEIC, audio/video containers that `MediaRecorder` and phones produce, Word, Excel, text, Outlook; the `;codecs=…` suffix is stripped before comparison), `save(file, subdir)` → `<subdir>/<uuid>.<ext>` under `UPLOADS_DIR` (default `./uploads`, relative to `apps/api`; git-ignored), `open`, `remove`, with an escape check on every resolved path and file names kept for display minus path segments and control chars. Both consumers follow the same choreography: **write bytes first**, then DB row(s) + history row in one transaction, and remove the orphan files if the transaction fails; deletion is row + history transactionally, then best-effort `rm`.
@@ -374,8 +385,9 @@ GET    /api/asset-tasks?status=&teamId=&typeId=&assigneeId=&mine=&overdue=&dueAf
                                                 → TASK_READ_OWN (scoped to own without TASK_READ_ALL; default status=SCHEDULED)
 GET    /api/asset-tasks/assignees               → TASK_ASSIGN (users for the assign dropdown)
 GET    /api/assets/:assetId/tasks               → PHYSICAL_ASSET_READ (active tasks only, assignee joined in)
-POST   /api/assets/:assetId/tasks               → TASK_MANAGE (templateId or ad-hoc name; optional dueDate, assigneeId)
-PATCH  /api/asset-tasks/:id                     → TASK_MANAGE
+POST   /api/assets/:assetId/tasks               → TASK_MANAGE (templateId or ad-hoc name; optional dueDate, assigneeId, checklist)
+PATCH  /api/asset-tasks/:id                     → TASK_MANAGE (checklist: string[] replaces the whole list)
+PATCH  /api/asset-tasks/:id/checklist/:itemId   → TASK_READ_OWN own task / TASK_ASSIGN any ({ done }; returns the item)
 PATCH  /api/asset-tasks/:id/assign              → TASK_ASSIGN ({ assigneeId | null } → TASK_ASSIGNED history row)
 DELETE /api/asset-tasks/:id                     → TASK_MANAGE (soft delete; sets active=false)
 POST   /api/asset-tasks/:id/transition          → TASK_READ_OWN own task / TASK_ASSIGN any ({ status, notes?, dueDate?, followUp? })

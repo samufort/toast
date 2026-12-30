@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
+import { checklistBlocker } from '../lib/checklist';
 import { assigneeLabel } from '../lib/labels';
 import { useAssignees } from '../lib/assignees-context';
 import { taskTeamId, useTaskAccess } from '../lib/task-access';
@@ -101,13 +102,14 @@ export function TaskDoneAction({
   compact?: boolean;
 }) {
   const [followUp, setFollowUp] = useState(false);
+  const blocker = checklistBlocker(task.checklist);
   return (
     <div className="task-done">
       <FollowUpCheckbox task={task} checked={followUp} onChange={setFollowUp} compact={compact} />
       <button
         type="button"
         className="btn btn--success btn--sm"
-        disabled={busy}
+        disabled={busy || blocker !== null}
         onClick={() =>
           // A recurring task stays on screen for its next occurrence: start it unticked.
           void onDone(followUp).then((ok) => {
@@ -115,9 +117,10 @@ export function TaskDoneAction({
           })
         }
         title={
-          task.recurrenceInterval
+          blocker ??
+          (task.recurrenceInterval
             ? 'Enregistre l’exécution et replanifie la prochaine occurrence'
-            : 'Marque la tâche comme effectuée'
+            : 'Marque la tâche comme effectuée')
         }
       >
         {compact

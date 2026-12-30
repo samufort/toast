@@ -26,6 +26,8 @@ import {
 } from '../lib/types';
 import { Combobox } from '../components/Combobox';
 import { Field } from '../components/Field';
+import { ChecklistTextarea } from '../components/TaskChecklist';
+import { checklistToText, parseChecklist } from '../lib/checklist';
 import { useAssetTypes } from '../lib/asset-types-context';
 import { useTeams } from '../lib/teams-context';
 import { useConfirm } from '../lib/confirm-context';
@@ -620,6 +622,7 @@ function TaskTemplatesCard({
                 <th>Équipe</th>
                 <th>Récurrence</th>
                 <th>Description</th>
+                <th>Actions à cocher</th>
                 <th></th>
               </tr>
             </thead>
@@ -669,6 +672,7 @@ function NewTemplateForm({
   const [interval, setInterval] = useState<string>('');
   const [unit, setUnit] = useState<RecurrenceUnit | ''>('');
   const [description, setDescription] = useState('');
+  const [checklist, setChecklist] = useState('');
   const [busy, setBusy] = useState(false);
 
   const reset = () => {
@@ -677,6 +681,7 @@ function NewTemplateForm({
     setInterval('');
     setUnit('');
     setDescription('');
+    setChecklist('');
   };
 
   const onSubmit = async (e: FormEvent) => {
@@ -698,6 +703,7 @@ function NewTemplateForm({
         recurrenceInterval: intervalNum,
         recurrenceUnit: unit || null,
         description: description.trim() || null,
+        checklist: parseChecklist(checklist),
       });
       onCreated(tpl);
       reset();
@@ -760,6 +766,12 @@ function NewTemplateForm({
             maxLength={1000}
           />
         </Field>
+        <Field
+          label="Actions à cocher"
+          hint="Une action par ligne. Toutes doivent être cochées pour marquer la tâche effectuée."
+        >
+          <ChecklistTextarea value={checklist} onChange={setChecklist} />
+        </Field>
       </div>
       <div className="form-actions">
         <div />
@@ -799,6 +811,7 @@ function TemplateRow({
   );
   const [unit, setUnit] = useState<RecurrenceUnit | ''>(template.recurrenceUnit ?? '');
   const [description, setDescription] = useState(template.description ?? '');
+  const [checklist, setChecklist] = useState(checklistToText(template.checklist));
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -810,6 +823,7 @@ function TemplateRow({
     );
     setUnit(template.recurrenceUnit ?? '');
     setDescription(template.description ?? '');
+    setChecklist(checklistToText(template.checklist));
   }, [template]);
 
   const dirty =
@@ -819,7 +833,8 @@ function TemplateRow({
     interval !==
       (template.recurrenceInterval != null ? String(template.recurrenceInterval) : '') ||
     unit !== (template.recurrenceUnit ?? '') ||
-    description !== (template.description ?? '');
+    description !== (template.description ?? '') ||
+    checklist !== checklistToText(template.checklist);
 
   const onSave = async () => {
     const intervalNum = interval ? Number(interval) : null;
@@ -836,6 +851,7 @@ function TemplateRow({
         recurrenceInterval: intervalNum,
         recurrenceUnit: unit || null,
         description: description.trim() || null,
+        checklist: parseChecklist(checklist),
       });
       onSaved(updated);
     } catch (e) {
@@ -911,6 +927,14 @@ function TemplateRow({
           rows={2}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
+        />
+      </td>
+      <td>
+        <ChecklistTextarea
+          inline
+          value={checklist}
+          onChange={setChecklist}
+          aria-label={`Actions à cocher de « ${template.name} »`}
         />
       </td>
       <td>

@@ -18,12 +18,13 @@ import { AssetTasksService } from './asset-tasks.service';
 import { AssignAssetTaskDto } from './dto/assign-asset-task.dto';
 import { CreateAssetTaskDto } from './dto/create-asset-task.dto';
 import { ListAssetTasksDto } from './dto/list-asset-tasks.dto';
+import { ToggleChecklistItemDto } from './dto/toggle-checklist-item.dto';
 import { TransitionAssetTaskDto } from './dto/transition-asset-task.dto';
 import { UpdateAssetTaskDto } from './dto/update-asset-task.dto';
 
 /**
  * Permission model:
- * - TASK_READ_OWN  → list (scoped to own), transition own, own history
+ * - TASK_READ_OWN  → list (scoped to own), transition / tick actions on own, own history
  * - TASK_READ_ALL  → list everything
  * - TASK_ASSIGN    → assign, transition any task, pick assignees
  * - TASK_MANAGE    → create / edit / remove tasks
@@ -94,6 +95,17 @@ export class AssetTasksController {
     @CurrentUser() actor: AuthUser,
   ) {
     return this.svc.transition(id, dto, actor);
+  }
+
+  /** Tick / untick one action of the task's checklist. */
+  @Patch('asset-tasks/:id/checklist/:itemId')
+  toggleChecklistItem(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('itemId', new ParseUUIDPipe()) itemId: string,
+    @Body() dto: ToggleChecklistItemDto,
+    @CurrentUser() actor: AuthUser,
+  ) {
+    return this.svc.toggleChecklistItem(id, itemId, dto.done, actor);
   }
 
   @Get('asset-tasks/:id/history')

@@ -23,6 +23,7 @@ import type {
   TaskTemplateUpdatePayload,
   TaskListFilters,
   TaskListResult,
+  TaskChecklistItem,
   TaskNote,
   Dashboard,
   DeviceSoftware,
@@ -531,6 +532,17 @@ export function assignAssetTask(id: string, assigneeId: string | null): Promise<
   return request<AssetTask>(`/asset-tasks/${id}/assign`, {
     method: 'PATCH',
     body: JSON.stringify({ assigneeId }),
+  });
+}
+
+export function toggleChecklistItem(
+  taskId: string,
+  itemId: string,
+  done: boolean,
+): Promise<TaskChecklistItem> {
+  return request<TaskChecklistItem>(`/asset-tasks/${taskId}/checklist/${itemId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ done }),
   });
 }
 

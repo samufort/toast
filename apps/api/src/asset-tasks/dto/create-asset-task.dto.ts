@@ -11,6 +11,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { RecurrenceUnit } from '@prisma/client';
+import { IsChecklist } from '../../asset-types/checklist.shared';
 
 export class CreateAssetTaskDto {
   /**
@@ -49,6 +50,11 @@ export class CreateAssetTaskDto {
   @IsOptional()
   @IsEnum(RecurrenceUnit)
   recurrenceUnit?: RecurrenceUnit | null;
+
+  /** Ordered labels of the actions to tick off. Omitted = the template's list. */
+  @IsOptional()
+  @IsChecklist()
+  checklist?: string[];
 
   /**
    * ISO calendar date (YYYY-MM-DD). Null clears the deadline. When omitted on

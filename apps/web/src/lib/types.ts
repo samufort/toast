@@ -156,6 +156,8 @@ export type AssetTypeTaskTemplate = {
   teamId: string | null;
   recurrenceInterval: number | null;
   recurrenceUnit: RecurrenceUnit | null;
+  /** Ordered labels of the actions to tick off, copied onto each activated task. */
+  checklist: string[];
   order: number;
   createdAt: string;
   updatedAt: string;
@@ -166,6 +168,14 @@ export type Assignee = {
   id: string;
   email: string;
   displayName: string | null;
+};
+
+/** One action to tick off while executing a task. `doneAt` null = not done yet. */
+export type TaskChecklistItem = {
+  id: string;
+  label: string;
+  doneAt: string | null;
+  doneBy: Assignee | null;
 };
 
 export type AssetTask = {
@@ -187,6 +197,8 @@ export type AssetTask = {
   lastDoneAt: string | null;
   status: AssetTaskStatus;
   active: boolean;
+  /** In display order; ticks are cleared when a recurring task is re-armed. */
+  checklist: TaskChecklistItem[];
   /** Present on every task read; number of execution notes. */
   _count?: { notes: number };
   createdAt: string;
@@ -252,6 +264,7 @@ export type TaskTemplatePayload = {
   teamId?: string | null;
   recurrenceInterval?: number | null;
   recurrenceUnit?: RecurrenceUnit | null;
+  checklist?: string[];
   order?: number;
 };
 
@@ -265,6 +278,7 @@ export type AssetTaskPayload = {
   assigneeId?: string | null;
   recurrenceInterval?: number | null;
   recurrenceUnit?: RecurrenceUnit | null;
+  checklist?: string[];
   dueDate?: string | null;
 };
 
@@ -274,6 +288,7 @@ export type AssetTaskUpdatePayload = {
   teamId?: string | null;
   recurrenceInterval?: number | null;
   recurrenceUnit?: RecurrenceUnit | null;
+  checklist?: string[];
   dueDate?: string | null;
 };
 

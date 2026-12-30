@@ -18,6 +18,7 @@ import { UpdateAssetTypeDto } from './dto/update-asset-type.dto';
 import { UpdateFieldDefDto } from './dto/update-field-def.dto';
 import { UpdateTaskTemplateDto } from './dto/update-task-template.dto';
 import { assertValidKey, normalizeOptions, slugifyKey } from './field-defs.shared';
+import { normalizeChecklist } from './checklist.shared';
 import { normalizeRecurrence } from './recurrence.shared';
 
 @Injectable()
@@ -151,6 +152,7 @@ export class AssetTypesService {
           teamId: dto.teamId ?? null,
           recurrenceInterval: rec.interval,
           recurrenceUnit: rec.unit,
+          checklist: normalizeChecklist(dto.checklist),
           order: dto.order ?? 0,
         },
       });
@@ -185,6 +187,7 @@ export class AssetTypesService {
           teamId: dto.teamId === undefined ? undefined : dto.teamId ?? null,
           recurrenceInterval: rec.interval,
           recurrenceUnit: rec.unit,
+          checklist: dto.checklist ? normalizeChecklist(dto.checklist) : undefined,
           order: dto.order ?? undefined,
         },
       });

@@ -94,11 +94,11 @@ async function main() {
   // due: days from today (null = no deadline). lastDone: days ago or null.
   const tasksSpec = [
     // En retard
-    { asset: 'DEMO-SRV-01', name: 'Vérifier les sauvegardes Veeam', team: ti, due: -12, rec: [1, 'WEEK'], assignee: 0, desc: 'Confirmer la réussite des jobs et tester une restauration de fichier.' },
+    { asset: 'DEMO-SRV-01', name: 'Vérifier les sauvegardes Veeam', team: ti, due: -12, rec: [1, 'WEEK'], assignee: 0, desc: 'Confirmer la réussite des jobs et tester une restauration de fichier.', checklist: ['Confirmer la réussite des jobs de la semaine', 'Restaurer un fichier au hasard', 'Vérifier l’espace libre du dépôt'] },
     { asset: 'DEMO-FW-01', name: 'Appliquer les mises à jour FortiOS', team: ti, due: -3, rec: [3, 'MONTH'], assignee: 1 },
     { asset: 'DEMO-CAM-EXP-02', name: 'Nettoyer le dôme et vérifier le champ de vision', team: maintenance, due: -1, rec: [6, 'MONTH'], assignee: null },
     // Aujourd'hui
-    { asset: 'DEMO-PRN-PEINT-01', name: 'Nettoyer la tête d’impression', team: maintenance, due: 0, rec: [2, 'WEEK'], assignee: 0 },
+    { asset: 'DEMO-PRN-PEINT-01', name: 'Nettoyer la tête d’impression', team: maintenance, due: 0, rec: [2, 'WEEK'], assignee: 0, checklist: ['Mettre l’imprimante hors tension', 'Nettoyer la tête à l’alcool isopropylique', 'Nettoyer le rouleau', 'Imprimer une étiquette de test'], checked: 2 },
     { asset: 'DEMO-LAP-042', name: 'Renouveler le certificat VPN', team: ti, due: 0, rec: null, assignee: 1 },
     // Cette semaine
     { asset: 'DEMO-SRV-01', name: 'Révision des alertes iDRAC', team: ti, due: 2, rec: [1, 'MONTH'], assignee: 1 },
@@ -139,6 +139,14 @@ async function main() {
         lastDoneAt: t.lastDone ? daysAgoTs(t.lastDone, 14) : null,
         status,
         createdAt,
+        checklist: {
+          create: (t.checklist ?? []).map((label, order) => ({
+            label,
+            order,
+            doneAt: order < (t.checked ?? 0) ? daysAgoTs(0, 8) : null,
+            doneById: order < (t.checked ?? 0) ? assigneeId : null,
+          })),
+        },
       },
     });
     const hist = [

@@ -201,6 +201,7 @@ export const ASSET_FIELD_LABEL: Record<string, string> = {
   followUp: 'Suivi rapide',
   fileName: 'Fichier',
   attachments: 'Fichiers',
+  checklist: 'Actions cochées',
   identifier: 'Identifiant',
   typeId: 'Type',
   teamId: 'Équipe',

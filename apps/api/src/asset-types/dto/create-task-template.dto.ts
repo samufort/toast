@@ -10,6 +10,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { RecurrenceUnit } from '@prisma/client';
+import { IsChecklist } from '../checklist.shared';
 
 export class CreateTaskTemplateDto {
   @IsString()
@@ -35,6 +36,11 @@ export class CreateTaskTemplateDto {
   @IsOptional()
   @IsEnum(RecurrenceUnit)
   recurrenceUnit?: RecurrenceUnit | null;
+
+  /** Ordered labels of the actions to tick off, copied onto each activated task. */
+  @IsOptional()
+  @IsChecklist()
+  checklist?: string[];
 
   @IsOptional()
   @Type(() => Number)
