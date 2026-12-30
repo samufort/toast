@@ -16,6 +16,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { OWNER_TYPE_LABEL, SECTOR_LABEL } from './csv-labels';
 import type { AuthUser } from '../auth/permissions';
+import { TeamsService } from '../teams/teams.service';
 import { CreateAssetDto } from './dto/create-asset.dto';
 import { ListAssetsDto } from './dto/list-assets.dto';
 import { UpdateAssetDto } from './dto/update-asset.dto';
@@ -26,6 +27,7 @@ type CustomFields = Record<string, CustomFieldValue>;
 type AssetWriteSource = {
   identifier: string;
   typeId: string;
+  teamId?: string | null;
   brand: string;
   model: string;
   purchaseDate: Date | string;
@@ -48,6 +50,7 @@ type AssetWriteSource = {
 const DIFF_FIELDS = [
   'identifier',
   'typeId',
+  'teamId',
   'brand',
   'model',
   'purchaseDate',
@@ -64,11 +67,16 @@ const DIFF_FIELDS = [
 
 @Injectable()
 export class AssetsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly teams: TeamsService,
+  ) {}
 
   private buildWhere(filters: ListAssetsDto): Prisma.PhysicalAssetWhereInput {
     const where: Prisma.PhysicalAssetWhereInput = {};
     if (filters.typeId) where.typeId = filters.typeId;
+    if (filters.withoutTeam) where.teamId = null;
+    else if (filters.teamId) where.teamId = filters.teamId;
     if (filters.active !== undefined) where.active = filters.active;
     if (filters.ownerType) where.ownerType = filters.ownerType;
     if (filters.sector) where.ownerSector = filters.sector;
@@ -97,6 +105,7 @@ export class AssetsService {
     const [assets, types] = await Promise.all([
       this.prisma.physicalAsset.findMany({
         where,
+        include: { team: { select: { name: true } } },
         orderBy: [{ active: 'desc' }, { identifier: 'asc' }],
       }),
       this.prisma.assetType.findMany({
@@ -122,6 +131,7 @@ export class AssetsService {
     const header = [
       'Identifiant',
       'Type',
+      'Équipe',
       'Marque',
       'Modèle',
       'Numéro de série',
@@ -149,6 +159,7 @@ export class AssetsService {
       return [
         a.identifier,
         typeById.get(a.typeId)?.label ?? a.typeId,
+        a.team?.name ?? '',
         a.brand,
         a.model,
         a.serialNumber ?? '',
@@ -219,6 +230,7 @@ export class AssetsService {
   async create(dto: CreateAssetDto, actor: AuthUser): Promise<PhysicalAsset> {
     this.validateOwner(dto.ownerType, dto.ownerEmployee, dto.ownerSector);
     await this.assertTypeExists(dto.typeId);
+    await this.teams.assertExists(dto.teamId);
     const defs = await this.loadFieldDefs(dto.typeId);
     const customFields = this.validateCustomFields(defs, dto.customFields ?? {});
     const data = this.buildWriteData({ ...dto, customFields });
@@ -265,6 +277,9 @@ export class AssetsService {
     );
     if (merged.typeId !== existing.typeId) {
       await this.assertTypeExists(merged.typeId);
+    }
+    if (dto.teamId && dto.teamId !== existing.teamId) {
+      await this.teams.assertExists(dto.teamId);
     }
     const defs = await this.loadFieldDefs(merged.typeId);
     const customFields = this.validateCustomFields(defs, merged.customFields ?? {});
@@ -374,6 +389,7 @@ export class AssetsService {
     return {
       identifier: src.identifier,
       typeId: src.typeId,
+      teamId: src.teamId ?? null,
       brand: src.brand,
       model: src.model,
       purchaseDate: new Date(src.purchaseDate),

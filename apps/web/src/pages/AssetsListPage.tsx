@@ -11,7 +11,9 @@ import {
   SECTOR_LABEL,
   SECTOR_OPTIONS,
   formatDate,
+  NO_TEAM,
   formatPrice,
+  teamFilter,
   typeOptions,
 } from '../lib/labels';
 import {
@@ -24,6 +26,7 @@ import { Badge } from '../components/Badge';
 import { Combobox } from '../components/Combobox';
 import { useAuth } from '../auth/AuthProvider';
 import { useAssetTypes } from '../lib/asset-types-context';
+import { useTeams } from '../lib/teams-context';
 import { useToast } from '../lib/toast-context';
 import { useDebouncedValue, usePageTitle } from '../lib/hooks';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -33,6 +36,7 @@ const PAGE_SIZE = 25;
 export function AssetsListPage() {
   const { hasPermission } = useAuth();
   const { types, byId: typeById } = useAssetTypes();
+  const { byId: teamById, options: teamOptions } = useTeams();
   const canManage = hasPermission('PHYSICAL_ASSET_MANAGE');
   const toast = useToast();
   const navigate = useNavigate();
@@ -130,7 +134,7 @@ export function AssetsListPage() {
       <div className="page-header">
         <div className="page-header__title">
           <h1>Actifs physiques</h1>
-          <p>Inventaire de l’équipement IT — {total} {total === 1 ? 'élément' : 'éléments'}</p>
+          <p>Inventaire de l’équipement — {total} {total === 1 ? 'élément' : 'éléments'}</p>
         </div>
         <div className="page-header__actions">
           <button
@@ -153,7 +157,7 @@ export function AssetsListPage() {
       {error && <div className="banner banner--error">{error}</div>}
 
       <div className="card">
-        <div className="filters">
+        <div className="filters filters--tasks">
           <input
             className="input"
             placeholder="Rechercher par identifiant, marque, modèle, série…"
@@ -166,6 +170,12 @@ export function AssetsListPage() {
             onChange={(v) => update({ typeId: v || undefined })}
             options={typeOpts}
             placeholder="Tous les types"
+          />
+          <Combobox<string>
+            value={filters.withoutTeam ? NO_TEAM : filters.teamId ?? ''}
+            onChange={(v) => update(teamFilter(v))}
+            options={[...teamOptions, { value: NO_TEAM, label: 'Sans équipe' }]}
+            placeholder="Toutes les équipes"
           />
           <Combobox<OwnerType>
             value={filters.ownerType ?? ''}
@@ -223,6 +233,7 @@ export function AssetsListPage() {
                 <tr>
                   <th>Identifiant</th>
                   <th>Type</th>
+                  <th>Équipe</th>
                   <th>Marque / Modèle</th>
                   <th>Propriétaire</th>
                   <th>Achat</th>
@@ -245,6 +256,7 @@ export function AssetsListPage() {
                         {typeById.get(a.typeId)?.label ?? '—'}
                       </Badge>
                     </td>
+                    <td>{teamById.get(a.teamId ?? '')?.name ?? '—'}</td>
                     <td>
                       {a.brand} <span style={{ color: 'var(--color-text-secondary)' }}>/ {a.model}</span>
                     </td>

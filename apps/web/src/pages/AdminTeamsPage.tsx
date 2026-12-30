@@ -1,13 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { createTeam, deleteTeam, updateTeam } from '../lib/api';
-import { useTeams } from '../lib/teams-context';
-import type { Team } from '../lib/types';
-import { useConfirm } from '../lib/confirm-context';
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { createTeam } from '../lib/api';
+import { OWNER_TYPE_LABEL } from '../lib/labels';
+import { useAuth } from '../auth/AuthProvider';
+import { teamPeople, useManagedTeams, useTeams } from '../lib/teams-context';
+import { useToast } from '../lib/toast-context';
 import { usePageTitle } from '../lib/hooks';
 
 export function AdminTeamsPage() {
-  const { teams, status, error: teamsError, refresh } = useTeams();
+  const { user } = useAuth();
+  const { teams: allTeams, status, error: teamsError, refresh } = useTeams();
+  const { teams } = useManagedTeams();
   usePageTitle('Équipes');
+  const navigate = useNavigate();
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [adding, setAdding] = useState(false);
@@ -16,19 +22,19 @@ export function AdminTeamsPage() {
     e.preventDefault();
     const trimmed = newName.trim();
     if (!trimmed) return;
-    if (teams.some((t) => t.name.toLowerCase() === trimmed.toLowerCase())) {
+    if (allTeams.some((t) => t.name.toLowerCase() === trimmed.toLowerCase())) {
       setError(`Une équipe nommée « ${trimmed} » existe déjà.`);
       return;
     }
     setAdding(true);
     setError(null);
     try {
-      await createTeam({ name: trimmed });
-      setNewName('');
+      const team = await createTeam({ name: trimmed });
+      toast.success(`Équipe ${team.name} créée.`);
       await refresh();
+      navigate(`/admin/teams/${team.id}`);
     } catch (e) {
       setError((e as Error).message);
-    } finally {
       setAdding(false);
     }
   };
@@ -39,8 +45,8 @@ export function AdminTeamsPage() {
         <div className="page-header__title">
           <h1>Équipes</h1>
           <p>
-            Gérer les équipes responsables des tâches sur les actifs. Une équipe
-            référencée par un modèle ou une tâche active ne peut pas être supprimée.
+            Les équipes à qui appartiennent les actifs et leurs tâches. Cliquez sur une
+            équipe pour modifier {user?.isAdmin ? 'ses paramètres' : 'ses membres'}.
           </p>
         </div>
       </div>
@@ -50,22 +56,25 @@ export function AdminTeamsPage() {
       )}
 
       <div className="card">
-        <div className="card__body">
-          <form className="user-add" onSubmit={onAdd}>
-            <input
-              type="text"
-              className="input"
-              placeholder="Nom de l’équipe"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              maxLength={64}
-              required
-            />
-            <button type="submit" className="btn btn--primary" disabled={adding}>
-              {adding ? 'Ajout…' : 'Ajouter une équipe'}
-            </button>
-          </form>
-        </div>
+        {user?.isAdmin && (
+          <div className="card__body">
+            <form className="user-add" onSubmit={onAdd}>
+              <input
+                type="text"
+                className="input"
+                placeholder="Nom de l’équipe"
+                aria-label="Nom de la nouvelle équipe"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                maxLength={64}
+                required
+              />
+              <button type="submit" className="btn btn--primary" disabled={adding}>
+                {adding ? 'Ajout…' : 'Ajouter une équipe'}
+              </button>
+            </form>
+          </div>
+        )}
 
         <div className="table-wrap">
           {status === 'loading' && teams.length === 0 ? (
@@ -78,22 +87,29 @@ export function AdminTeamsPage() {
               <p>Créez une première équipe via le formulaire ci-dessus.</p>
             </div>
           ) : (
-            <table className="table">
+            <table className="table table--clickable">
               <thead>
                 <tr>
                   <th>Nom</th>
-                  <th></th>
+                  <th>Gestionnaire</th>
+                  <th>Membres</th>
+                  <th>Gestion des tâches</th>
+                  <th>Calendrier</th>
+                  <th>Propriétaire par défaut</th>
                 </tr>
               </thead>
               <tbody>
                 {teams.map((team) => (
-                  <TeamRow
-                    key={team.id}
-                    team={team}
-                    onSaved={refresh}
-                    onDeleted={refresh}
-                    onError={setError}
-                  />
+                  <tr key={team.id} onClick={() => navigate(`/admin/teams/${team.id}`)}>
+                    <td>
+                      <strong>{team.name}</strong>
+                    </td>
+                    <td>{team.manager ? team.manager.displayName ?? team.manager.email : '—'}</td>
+                    <td>{teamPeople(team).size}</td>
+                    <td>{team.memberSelfAssign ? 'Tous les membres' : 'Selon les permissions'}</td>
+                    <td>{team.showAssetInCalendar ? 'Actif et tâche' : 'Tâche seulement'}</td>
+                    <td>{team.defaultOwnerType ? OWNER_TYPE_LABEL[team.defaultOwnerType] : '—'}</td>
+                  </tr>
                 ))}
               </tbody>
             </table>
@@ -103,88 +119,3 @@ export function AdminTeamsPage() {
     </>
   );
 }
-
-function TeamRow({
-  team,
-  onSaved,
-  onDeleted,
-  onError,
-}: {
-  team: Team;
-  onSaved: () => Promise<void>;
-  onDeleted: () => Promise<void>;
-  onError: (msg: string) => void;
-}) {
-  const confirm = useConfirm();
-  const [name, setName] = useState(team.name);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setName(team.name);
-  }, [team]);
-
-  const dirty = name !== team.name;
-
-  const onSave = async () => {
-    setBusy(true);
-    try {
-      await updateTeam(team.id, { name: name.trim() });
-      await onSaved();
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onDelete = async () => {
-    const ok = await confirm({
-      title: `Supprimer l’équipe « ${team.name} » ?`,
-      message: 'Refusé si des modèles ou des tâches y font encore référence.',
-    });
-    if (!ok) return;
-    setBusy(true);
-    try {
-      await deleteTeam(team.id);
-      await onDeleted();
-    } catch (e) {
-      onError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <tr>
-      <td>
-        <input
-          className="input"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={64}
-        />
-      </td>
-      <td>
-        <div className="table__actions">
-          <button
-            type="button"
-            className="btn btn--primary btn--sm"
-            disabled={busy || !dirty}
-            onClick={() => void onSave()}
-          >
-            Enregistrer
-          </button>
-          <button
-            type="button"
-            className="btn btn--danger btn--sm"
-            disabled={busy}
-            onClick={() => void onDelete()}
-          >
-            Supprimer
-          </button>
-        </div>
-      </td>
-    </tr>
-  );
-}
-

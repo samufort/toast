@@ -52,6 +52,8 @@ export type PhysicalAsset = {
   id: string;
   identifier: string;
   typeId: string;
+  /** Null only on assets that predate teams. */
+  teamId: string | null;
   brand: string;
   model: string;
   purchaseDate: string;
@@ -85,6 +87,8 @@ export type ListResult = {
 
 export type ListFilters = {
   typeId?: string;
+  teamId?: string;
+  withoutTeam?: boolean;
   active?: boolean;
   ownerType?: OwnerType;
   sector?: Sector;
@@ -118,12 +122,31 @@ export type RecurrenceUnit = (typeof RECURRENCE_UNITS)[number];
 export type Team = {
   id: string;
   name: string;
+  managerId: string | null;
+  manager: Assignee | null;
+  memberIds: string[];
+  /** Members may take the team's unassigned tasks and execute them. */
+  memberSelfAssign: boolean;
+  /** Calendar chips show the asset's name before the task's. */
+  showAssetInCalendar: boolean;
+  /** Pre-selected owner type on a new physical asset. */
+  defaultOwnerType: OwnerType | null;
   createdAt: string;
   updatedAt: string;
 };
 
 export type TeamPayload = { name: string };
-export type TeamUpdatePayload = Partial<TeamPayload>;
+export type TeamUpdatePayload = Partial<
+  Pick<
+    Team,
+    | 'name'
+    | 'managerId'
+    | 'memberIds'
+    | 'memberSelfAssign'
+    | 'showAssetInCalendar'
+    | 'defaultOwnerType'
+  >
+>;
 
 export type AssetTypeTaskTemplate = {
   id: string;
@@ -148,6 +171,8 @@ export type Assignee = {
 export type AssetTask = {
   id: string;
   assetId: string;
+  /** The asset's team applies when the task has none (see taskTeamId). */
+  asset: { teamId: string | null };
   templateId: string | null;
   name: string;
   description: string | null;
@@ -192,7 +217,9 @@ export type TaskListItem = AssetTask & {
   asset: {
     id: string;
     identifier: string;
+    label: string | null;
     typeId: string;
+    teamId: string | null;
     brand: string;
     model: string;
   };
@@ -254,7 +281,12 @@ export type AssetTaskTransitionPayload = {
   status: AssetTaskStatus;
   notes?: string | null;
   dueDate?: string | null;
+  /** « Suivi rapide »: e-mail the team's manager. DONE only. */
+  followUp?: boolean;
 };
+
+/** Outcome of the « Suivi rapide » e-mail; the execution is recorded either way. */
+export type FollowUpResult = 'SENT' | 'FAILED' | 'NOT_CONFIGURED';
 
 export type AssetTaskHistoryEvent = {
   id: string;
@@ -365,6 +397,8 @@ export type SoftwareAsset = {
   name: string;
   publisher: string;
   version: string | null;
+  /** Null only on licences that predate teams. */
+  teamId: string | null;
   category: SoftwareCategory;
   licenseType: LicenseType;
   /** Null = unlimited / site licence. */
@@ -397,6 +431,7 @@ export type SoftwarePayload = {
   name: string;
   publisher: string;
   version?: string | null;
+  teamId: string | null;
   category: SoftwareCategory;
   licenseType: LicenseType;
   seats?: number | null;
@@ -417,6 +452,8 @@ export type SoftwarePayload = {
 };
 
 export type SoftwareListFilters = {
+  teamId?: string;
+  withoutTeam?: boolean;
   category?: SoftwareCategory;
   licenseType?: LicenseType;
   active?: boolean;
@@ -536,7 +573,8 @@ export type DashboardSoftware = {
 };
 
 export type DashboardTasks = {
-  scope: 'all' | 'mine';
+  /** `team`: own tasks plus those of the teams open to the user. */
+  scope: 'all' | 'team' | 'mine';
   overdue: number;
   dueThisWeek: number;
   dueThisMonth: number;

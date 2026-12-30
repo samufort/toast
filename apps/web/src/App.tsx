@@ -12,8 +12,9 @@ import { DashboardPage } from './pages/DashboardPage';
 import { AdminAssetTypesPage } from './pages/AdminAssetTypesPage';
 import { AdminAssetTypeDetailPage } from './pages/AdminAssetTypeDetailPage';
 import { AdminTeamsPage } from './pages/AdminTeamsPage';
+import { AdminTeamDetailPage } from './pages/AdminTeamDetailPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
-import { RequireAdmin, RequirePermission } from './auth/RouteGuards';
+import { RequireAdmin, RequirePermission, RequireTaskAccess, RequireTeamManager } from './auth/RouteGuards';
 import { AuthGate } from './auth/AuthGate';
 import { AuthProvider } from './auth/AuthProvider';
 import { AssetTypesProvider } from './lib/asset-types-context';
@@ -63,9 +64,9 @@ const router = createBrowserRouter([
       {
         path: 'tasks',
         element: (
-          <RequirePermission permission="TASK_READ_OWN">
+          <RequireTaskAccess>
             <TasksPage />
-          </RequirePermission>
+          </RequireTaskAccess>
         ),
       },
       {
@@ -95,9 +96,17 @@ const router = createBrowserRouter([
       {
         path: 'admin/teams',
         element: (
-          <RequireAdmin>
+          <RequireTeamManager>
             <AdminTeamsPage />
-          </RequireAdmin>
+          </RequireTeamManager>
+        ),
+      },
+      {
+        path: 'admin/teams/:id',
+        element: (
+          <RequireTeamManager>
+            <AdminTeamDetailPage />
+          </RequireTeamManager>
         ),
       },
       {

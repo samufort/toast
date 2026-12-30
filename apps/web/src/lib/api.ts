@@ -34,6 +34,7 @@ import type {
   SoftwareListFilters,
   SoftwareListResult,
   SoftwarePayload,
+  FollowUpResult,
   Team,
   TeamPayload,
   TeamUpdatePayload,
@@ -515,8 +516,8 @@ export function deleteAssetTask(id: string): Promise<{ id: string }> {
 export function transitionAssetTask(
   id: string,
   payload: AssetTaskTransitionPayload,
-): Promise<AssetTask> {
-  return request<AssetTask>(`/asset-tasks/${id}/transition`, {
+): Promise<AssetTask & { followUp?: FollowUpResult }> {
+  return request<AssetTask & { followUp?: FollowUpResult }>(`/asset-tasks/${id}/transition`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });

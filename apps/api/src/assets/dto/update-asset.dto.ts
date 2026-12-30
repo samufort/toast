@@ -10,6 +10,7 @@ import {
   IsUUID,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { OwnerType, Sector } from '@prisma/client';
 
@@ -19,6 +20,10 @@ export class UpdateAssetDto {
 
   @IsOptional() @IsUUID()
   typeId?: string;
+
+  /** An asset can change team but not lose it, hence no IsOptional (it lets null through). */
+  @ValidateIf((_, value) => value !== undefined) @IsUUID()
+  teamId?: string;
 
   @IsOptional() @IsString() @MinLength(1) @MaxLength(128)
   brand?: string;

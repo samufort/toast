@@ -15,6 +15,15 @@ export class ListAssetsDto {
   @IsOptional() @IsUUID()
   typeId?: string;
 
+  @IsOptional() @IsUUID()
+  teamId?: string;
+
+  /** Only assets that predate teams and were never linked to one. */
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  withoutTeam?: boolean;
+
   @IsOptional()
   @Transform(({ value }) => {
     if (value === 'true' || value === true) return true;
